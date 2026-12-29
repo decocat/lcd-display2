@@ -18,8 +18,11 @@ python3Packages.buildPythonApplication {
 
   makeWrapperArgs = [ "--prefix" "PATH" ":" (lib.makeBinPath [ pipewire playerctl wireplumber ]) ];
 
-  nativeCheckInputs = [ python3Packages.unittestCheckHook ];
-  unittestFlagsArray = [ "-s" "tests" ];
+  checkPhase = ''
+    runHook preCheck
+    python -m unittest discover -s tests
+    runHook postCheck
+  '';
 
   meta = {
     description = "Apps and overlays for a 16x2 character LCD on a serial port";
