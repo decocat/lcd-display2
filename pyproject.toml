@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lcd-display"
+version = "0.2.0"
+description = "Apps and overlays for a 16x2 character LCD on a serial port"
+requires-python = ">=3.11"
+
+[project.scripts]
+lcd-display = "lcd_display.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["lcd_display*"]
+
+[tool.setuptools.package-data]
+lcd_display = ["icons/*.txt"]
