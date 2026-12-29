@@ -25,7 +25,9 @@ async def record(
     With `output`, capture what the default sink is playing instead. If
     recording breaks off, one empty block is yielded before it is retried.
     """
-    properties = 'node.name = "lcd-display"'
+    # restore-props: WirePlumber would otherwise apply the volume last given to
+    # any pw-record stream, and the levels would be off by that much.
+    properties = 'node.name = "lcd-display", state.restore-props = false'
     if output:
         # dont-move: EasyEffects would otherwise reconnect this to the mic.
         properties += ", stream.capture.sink = true, node.dont-move = true"
