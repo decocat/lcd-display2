@@ -47,7 +47,7 @@ class System(App):
         if row == 0:
             frame.icon(row, 10, icons.load("ram"))
         else:
-            frame.text(row, 10, "V")  # VRAM
+            frame.text(row, 10, "v")  # VRAM
         frame.text(row, 11, number(memory, 3) + "%")
 
     def draw(self, frame) -> None:

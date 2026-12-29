@@ -68,7 +68,7 @@ class Frame:
         width = COLS - col
         start = 0
         if len(data) > width:
-            start = min(len(data) - width, scrolled(started, now))
+            start = min(len(data) - width, scrolled(started, now, MARQUEE_SPEED))
         self.put(row, col, data[start : start + width])
 
     def loop(self, row: int, text: str, started: float, now: float, col: int = 0) -> None:
@@ -77,32 +77,35 @@ class Frame:
         width = COLS - col
         if len(data) > width:
             data += b" " * 4
-            start = scrolled(started, now) % len(data)
+            start = scrolled(started, now, LOOP_SPEED) % len(data)
             data = (data[start:] + data)[:width]
         self.put(row, col, data)
 
 
 HOLD = 1.5  # seconds a marquee rests at either end
-SPEED = 6.0  # characters per second
+LOOP_SPEED = 6.0  # characters per second, in apps
+MARQUEE_SPEED = 8.0  # and in overlays, which are only up for a moment
 # Redraw interval for anything that scrolls. A step has to be a whole number of
 # redraws, or the scrolling stutters.
-SCROLL_INTERVAL = 1 / SPEED / 2
+LOOP_INTERVAL = 1 / LOOP_SPEED / 2
+MARQUEE_INTERVAL = 1 / MARQUEE_SPEED / 2
 
 
-def scrolled(started: float, now: float) -> int:
+def scrolled(started: float, now: float, speed: float) -> int:
     """How many characters a text has moved.
 
     Counts whole redraws. With plain seconds, a step can fall right on a redraw,
     and then comes one too early or too late at random.
     """
-    redraws = round(now / SCROLL_INTERVAL) - round(started / SCROLL_INTERVAL)
-    return max(0, redraws - round(HOLD / SCROLL_INTERVAL)) // 2
+    interval = 1 / speed / 2
+    redraws = round(now / interval) - round(started / interval)
+    return max(0, redraws - round(HOLD / interval)) // 2
 
 
 def marquee_time(text: str, col: int) -> float:
     """How long a marquee needs to show all of its text."""
     extra = len(encode(text)) - (COLS - col)
-    return 2 * HOLD + extra / SPEED if extra > 0 else 0.0
+    return 2 * HOLD + extra / MARQUEE_SPEED if extra > 0 else 0.0
 
 
 class Renderer:

@@ -18,7 +18,7 @@ from lcd_display.overlays import Overlay
 from lcd_display.overlays.claude import Tracker as ClaudeTracker
 from lcd_display.overlays.resources import Alarm
 from lcd_display.overlays.song import SEPARATOR, Tracker
-from lcd_display.screen import SCROLL_INTERVAL, SPEED, Frame, Renderer, scrolled, encode, marquee_time
+from lcd_display.screen import LOOP_SPEED, MARQUEE_SPEED, Frame, Renderer, scrolled, encode, marquee_time
 
 
 class Encode(unittest.TestCase):
@@ -64,12 +64,14 @@ class Rendering(unittest.TestCase):
 
     def test_scroll_steps_are_even(self):
         rng = random.Random(1)
-        for phase in (0, 0.25, 0.49, 0.5, 0.51, 0.9):
-            started = (1000 + phase) * SCROLL_INTERVAL
-            steps = [scrolled(started, (1000 + i + rng.uniform(0, 0.3)) * SCROLL_INTERVAL)
-                     for i in range(100)]
-            runs = [steps.count(n) for n in range(1, steps[-1])]
-            self.assertEqual(set(runs), {2}, phase)
+        for speed in (LOOP_SPEED, MARQUEE_SPEED):
+            interval = 1 / speed / 2
+            for phase in (0, 0.25, 0.49, 0.5, 0.51, 0.9):
+                started = (1000 + phase) * interval
+                steps = [scrolled(started, (1000 + i + rng.uniform(0, 0.3)) * interval, speed)
+                         for i in range(100)]
+                runs = [steps.count(n) for n in range(1, steps[-1])]
+                self.assertEqual(set(runs), {2}, (speed, phase))
 
     def test_marquee_shows_both_ends(self):
         text = "a title that is much too long"
@@ -116,7 +118,7 @@ class Music(unittest.TestCase):
         text = "0123456789abcdefghij"
         frame.loop(0, text, 0, 0)
         self.assertEqual(bytes(frame.cells[:16]), b"0123456789abcdef")
-        frame.loop(0, text, 0, 1.5 + 18.5 / SPEED)
+        frame.loop(0, text, 0, 1.5 + 18.5 / LOOP_SPEED)
         self.assertEqual(bytes(frame.cells[:16]), b"ij    0123456789")
 
     def test_spectrum(self):
@@ -302,9 +304,9 @@ class System(unittest.TestCase):
             lcd.feed(Renderer().render(frame.cells))
             return lcd.text()
 
-        self.assertEqual(shown(), ("□100% 44\xdf □ 25% ", "□  7% 49\xdf V 26% "))
+        self.assertEqual(shown(), ("□100% 44\xdf □ 25% ", "□  7% 49\xdf v 26% "))
         app.gpu = None
-        self.assertEqual(shown()[1], "□ --% --\xdf V --% ")
+        self.assertEqual(shown()[1], "□ --% --\xdf v --% ")
 
     def test_sensor(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -371,4 +373,6 @@ class Logic(unittest.TestCase):
 
     def test_long_overlay_lasts_longer(self):
         self.assertEqual(Overlay("a", "song", ("x", "y")).duration, 5)
-        self.assertGreater(Overlay("a", "song", ("x" * 60, "y")).duration, 10)
+        hidden = 60 - 13  # characters
+        self.assertAlmostEqual(Overlay("a", "song", ("x" * 60, "y")).duration,
+                               3 + hidden / MARQUEE_SPEED)

@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import icons
-from ..screen import SCROLL_INTERVAL
+from ..screen import LOOP_INTERVAL
 from . import App
 
 log = logging.getLogger(__name__)
@@ -241,7 +241,7 @@ class Watcher:
 
 
 class Claude(App):
-    interval = SCROLL_INTERVAL
+    interval = LOOP_INTERVAL
 
     def __init__(self, config: dict) -> None:
         super().__init__(config)

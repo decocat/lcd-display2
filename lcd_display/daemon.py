@@ -14,7 +14,7 @@ from .apps import APPS, App, music
 from .link import Link
 from .menu import KEYS, Item, Menu
 from .overlays import SOURCES, Overlay
-from .screen import COLS, SCROLL_INTERVAL, Frame
+from .screen import COLS, MARQUEE_INTERVAL, Frame
 
 log = logging.getLogger(__name__)
 
@@ -208,7 +208,7 @@ class Daemon:
             return frame, 0.1
         if overlay := self.current_overlay(now):
             overlay.draw(frame, now)
-            return frame, SCROLL_INTERVAL
+            return frame, MARQUEE_INTERVAL
         try:
             self.app.draw(frame)
         except Exception:

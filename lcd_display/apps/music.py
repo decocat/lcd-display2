@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from .. import icons
 from ..audio import record
-from ..screen import SCROLL_INTERVAL
+from ..screen import LOOP_INTERVAL
 from . import App
 
 SEPARATOR = "\x1f"
@@ -122,7 +122,7 @@ class Spectrum:
 
 
 class Music(App):
-    interval = SCROLL_INTERVAL
+    interval = LOOP_INTERVAL
     covers = {"song"}
 
     def __init__(self, config: dict) -> None:

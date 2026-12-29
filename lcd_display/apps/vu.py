@@ -6,7 +6,7 @@ import time
 from contextlib import aclosing
 
 from .. import icons
-from ..audio import record
+from ..audio import mutes, record
 from . import App
 
 RATE = 48000
@@ -35,17 +35,10 @@ class Vu(App):
         self.number_max = max(self.number_max, self.level)
 
     async def _watch_mute(self) -> None:
-        while True:
-            try:
-                process = await asyncio.create_subprocess_exec(
-                    "wpctl", "get-volume", "@DEFAULT_SOURCE@",
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                )
-            except FileNotFoundError:
-                return
-            output, _ = await process.communicate()
-            self.muted = b"MUTED" in output
-            await asyncio.sleep(0.5)
+        changes = mutes()
+        async with aclosing(changes):
+            async for self.muted in changes:
+                pass
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as group:
