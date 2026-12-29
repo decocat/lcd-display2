@@ -180,4 +180,4 @@ class Music(App):
         if playing or now % 1 < 0.6:  # blinks while paused
             frame.text(0, 12 - len(clock), clock)
         frame.put(0, 13, self.spectrum.cells())
-        frame.loop(1, track.text, now - self.started)
+        frame.loop(1, track.text, self.started, now)

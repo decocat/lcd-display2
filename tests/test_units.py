@@ -17,7 +17,7 @@ from lcd_display.overlays import Overlay
 from lcd_display.overlays.claude import Tracker as ClaudeTracker
 from lcd_display.overlays.resources import Alarm
 from lcd_display.overlays.song import SEPARATOR, Tracker
-from lcd_display.screen import SPEED, Frame, Renderer, encode, marquee_time
+from lcd_display.screen import SCROLL_INTERVAL, SPEED, Frame, Renderer, scrolled, encode, marquee_time
 
 
 class Encode(unittest.TestCase):
@@ -61,12 +61,21 @@ class Rendering(unittest.TestCase):
             top = [c[0] if isinstance(c, bytes) else 0 for c in frame.cells[16:]]
             self.assertEqual("".join(f"{r:05b}" for r in top), "1" * pixels + "0" * (80 - pixels))
 
+    def test_scroll_steps_are_even(self):
+        rng = random.Random(1)
+        for phase in (0, 0.25, 0.49, 0.5, 0.51, 0.9):
+            started = (1000 + phase) * SCROLL_INTERVAL
+            steps = [scrolled(started, (1000 + i + rng.uniform(0, 0.3)) * SCROLL_INTERVAL)
+                     for i in range(100)]
+            runs = [steps.count(n) for n in range(1, steps[-1])]
+            self.assertEqual(set(runs), {2}, phase)
+
     def test_marquee_shows_both_ends(self):
         text = "a title that is much too long"
         frame = Frame()
-        frame.marquee(0, 3, text, 0)
+        frame.marquee(0, 3, text, 0, 0)
         self.assertEqual(bytes(frame.cells[3:16]), encode(text)[:13])
-        frame.marquee(0, 3, text, marquee_time(text, 3) - 1)
+        frame.marquee(0, 3, text, 0, marquee_time(text, 3) - 1)
         self.assertEqual(bytes(frame.cells[3:16]), encode(text)[-13:])
 
 
@@ -104,9 +113,9 @@ class Music(unittest.TestCase):
     def test_loop_wraps(self):
         frame = Frame()
         text = "0123456789abcdefghij"
-        frame.loop(0, text, 0)
+        frame.loop(0, text, 0, 0)
         self.assertEqual(bytes(frame.cells[:16]), b"0123456789abcdef")
-        frame.loop(0, text, 1.5 + 18.5 / SPEED)
+        frame.loop(0, text, 0, 1.5 + 18.5 / SPEED)
         self.assertEqual(bytes(frame.cells[:16]), b"ij    0123456789")
 
     def test_spectrum(self):

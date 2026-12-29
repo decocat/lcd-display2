@@ -62,22 +62,22 @@ class Frame:
             if n:
                 self.put(row, col, [bytes([0x1F & (0x1F << (5 - n))] * 8)])
 
-    def marquee(self, row: int, col: int, text: str, elapsed: float) -> None:
+    def marquee(self, row: int, col: int, text: str, started: float, now: float) -> None:
         """Text that scrolls if it does not fit to the right of `col`."""
         data = encode(text, self.katakana)
         width = COLS - col
         start = 0
         if len(data) > width:
-            start = min(len(data) - width, max(0, int((elapsed - HOLD) * SPEED)))
+            start = min(len(data) - width, scrolled(started, now))
         self.put(row, col, data[start : start + width])
 
-    def loop(self, row: int, text: str, elapsed: float, col: int = 0) -> None:
+    def loop(self, row: int, text: str, started: float, now: float, col: int = 0) -> None:
         """Text from `col` onwards that goes round and round if it does not fit."""
         data = encode(text, self.katakana)
         width = COLS - col
         if len(data) > width:
             data += b" " * 4
-            start = max(0, int((elapsed - HOLD) * SPEED)) % len(data)
+            start = scrolled(started, now) % len(data)
             data = (data[start:] + data)[:width]
         self.put(row, col, data)
 
@@ -87,6 +87,16 @@ SPEED = 6.0  # characters per second
 # Redraw interval for anything that scrolls. A step has to be a whole number of
 # redraws, or the scrolling stutters.
 SCROLL_INTERVAL = 1 / SPEED / 2
+
+
+def scrolled(started: float, now: float) -> int:
+    """How many characters a text has moved.
+
+    Counts whole redraws. With plain seconds, a step can fall right on a redraw,
+    and then comes one too early or too late at random.
+    """
+    redraws = round(now / SCROLL_INTERVAL) - round(started / SCROLL_INTERVAL)
+    return max(0, redraws - round(HOLD / SCROLL_INTERVAL)) // 2
 
 
 def marquee_time(text: str, col: int) -> float:

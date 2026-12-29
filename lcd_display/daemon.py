@@ -14,9 +14,11 @@ from .apps import APPS, App, music
 from .link import Link
 from .menu import KEYS, Item, Menu
 from .overlays import SOURCES, Overlay
-from .screen import SCROLL_INTERVAL, Frame
+from .screen import COLS, SCROLL_INTERVAL, Frame
 
 log = logging.getLogger(__name__)
+
+TITLE = 1.5  # seconds the name of the app shows after switching by hand
 
 
 def socket_path() -> Path:
@@ -48,6 +50,7 @@ class Daemon:
         auto.check(config)
         self.wanted = config["app"]  # what auto-switching would show
         self.manual_until = 0.0
+        self.title_until = 0.0
         self.switch(self.wanted)
 
     def switch(self, name: str) -> None:
@@ -63,11 +66,27 @@ class Daemon:
 
     def switch_manually(self, name: str) -> None:
         self.switch(name)
-        self.manual_until = time.monotonic() + self.config["auto"]["override"]
+        now = time.monotonic()
+        self.manual_until = now + self.config["auto"]["override"]
+        self.title_until = now + TITLE
+        self.wake.set()
+
+    @property
+    def is_auto(self) -> bool:
+        return self.config["auto"]["enable"] and time.monotonic() >= self.manual_until
+
+    def cycle(self, step: int) -> None:
+        """Move through the apps, with automatic as one more stop."""
+        stops = [None, *APPS] if self.config["auto"]["enable"] else list(APPS)
+        stop = stops[(stops.index(None if self.is_auto else self.name) + step) % len(stops)]
+        if stop:
+            self.switch_manually(stop)
+        else:
+            self.resume_auto()
 
     def follow(self) -> None:
         """Show what auto-switching wants, unless a manual switch still holds."""
-        if self.config["auto"]["enable"] and time.monotonic() >= self.manual_until:
+        if self.is_auto:
             self.switch(self.wanted)
 
     async def _auto(self) -> None:
@@ -83,13 +102,24 @@ class Daemon:
     def resume_auto(self) -> None:
         self.manual_until = 0.0
         self.follow()
+        self.title_until = time.monotonic() + TITLE
+        self.wake.set()
+
+    def _draw_title(self, frame: Frame) -> None:
+        rows = [self.name.capitalize()]
+        if self.is_auto:
+            rows.insert(0, "Automatic")
+        for row, text in enumerate(rows):
+            frame.text(row, (COLS - len(text)) // 2, text)
+        frame.put(0, 0, [0x7F])  # arrows in the LCD's ROM
+        frame.put(0, COLS - 1, [0x7E])
 
     def _menu(self) -> Menu:
         def current(name: str) -> str:
             return "*" if self.name == name else ""
 
         def automatic() -> str:
-            return "*" if time.monotonic() >= self.manual_until else ""
+            return "*" if self.is_auto else ""
 
         def player(action: str) -> None:
             job = asyncio.create_task(
@@ -136,7 +166,7 @@ class Daemon:
         elif self.menu.is_open:
             self.menu.key(key)
         elif key in ("left", "right"):
-            self.command({"command": "prev" if key == "left" else "next"})
+            self.cycle(-1 if key == "left" else 1)
         elif key != "del":
             self.menu.open()
         elif overlay := self.current_overlay(now):
@@ -173,6 +203,9 @@ class Daemon:
         if self.menu.is_open:
             self.menu.draw(frame)
             return frame, 0.5
+        if now < self.title_until:
+            self._draw_title(frame)
+            return frame, 0.1
         if overlay := self.current_overlay(now):
             overlay.draw(frame, now)
             return frame, SCROLL_INTERVAL
@@ -189,9 +222,9 @@ class Daemon:
         names = list(APPS)
         match request.get("command"):
             case "next":
-                self.switch_manually(names[(names.index(self.name) + 1) % len(names)])
+                self.cycle(1)
             case "prev":
-                self.switch_manually(names[names.index(self.name) - 1])
+                self.cycle(-1)
             case "app":
                 self.switch_manually(request["name"])
             case "auto":

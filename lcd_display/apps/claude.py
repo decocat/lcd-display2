@@ -297,4 +297,4 @@ class Claude(App):
         if message != self.shown:
             self.shown, self.shown_at = message, now
         if session.status != "waiting" or now % 1 < 0.7:
-            frame.loop(1, message, now - self.shown_at, TEXT)
+            frame.loop(1, message, self.shown_at, now, TEXT)

@@ -58,6 +58,8 @@ class DaemonTest(unittest.TestCase):
         self.assertIn("switching: auto", self.cli("status"))
         self.cli("app", "vu")
         self.until(lambda: "dBFS" in self.board.text()[0])
+        self.cli("prev")
+        self.assertIn("switching: auto", self.cli("status"))
         self.cli("prev")  # wraps around
         self.assertIn("* clock", self.cli("status"))
         time.sleep(2.5)  # auto-switching must not undo it
@@ -85,8 +87,11 @@ class DaemonTest(unittest.TestCase):
         self.assertIn("* clock", self.cli("status"))
         press("del")  # back to automatic
         self.assertIn("* system", self.cli("status"))
-        press("right", "left")
-        self.assertIn("* system", self.cli("status"))
+        shows("\x7f  Automatic   ~", "     System     ")
+        press("right")
+        shows("\x7f      Vu      ~", " " * 16)
+        press("left")
+        shows("\x7f  Automatic   ~", "     System     ")
         press("down", "up", "up", "right")
         shows("Overlays     1/3", "~Song        off")
         press("ins")

@@ -37,7 +37,7 @@ Bind six keys to `lcd-display key up`, `down`, `left`, `right`, `ins` and `del`.
 
 | Key | Normally | In the menu |
 | --- | --- | --- |
-| left, right | previous, next app | back, choose |
+| left, right | previous, next app, or automatic | back, choose |
 | up, down | open the menu | move |
 | ins | open the menu | choose |
 | del | dismiss the overlay, or return to automatic | back |

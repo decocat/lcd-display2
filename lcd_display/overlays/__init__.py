@@ -34,7 +34,7 @@ class Overlay:
     def draw(self, frame: Frame, now: float) -> None:
         frame.icon(0, 0, icons.load(self.icon))
         for row, line in enumerate(self.lines):
-            frame.marquee(row, self.column, line, now - self.started)
+            frame.marquee(row, self.column, line, self.started, now)
 
 
 Show = Callable[[Overlay], None]
