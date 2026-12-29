@@ -10,8 +10,9 @@ from unittest import mock
 from pathlib import Path
 
 from fake_board import FakeLcd
-from lcd_display import auto, config, icons
-from lcd_display.apps import claude, clock, music
+from lcd_display import auto, config, icons, stats
+from lcd_display.apps import claude, clock, music, system
+from lcd_display.gpu import Usage
 from lcd_display.apps.vu import Vu
 from lcd_display.overlays import Overlay
 from lcd_display.overlays.claude import Tracker as ClaudeTracker
@@ -276,15 +277,47 @@ class Automatic(unittest.TestCase):
 
 class Clock(unittest.TestCase):
     def test_every_minute_fits_the_glyph_memory(self):
+        app = clock.Clock(config.DEFAULTS)
         shapes = set()
         for minute in range(24 * 60):
             now = time.struct_time((2026, 1, 2, minute // 60, minute % 60, 0, 4, 2, 0))
             frame = Frame()
             with mock.patch("time.localtime", return_value=now):
-                clock.Clock(config.DEFAULTS).draw(frame)
+                app.draw(frame)
             self.assertLessEqual(len({c for c in frame.cells if isinstance(c, bytes)}), 8)
             shapes.add(tuple(map(str, frame.cells)))
         self.assertEqual(len(shapes), 24 * 60)
+
+
+class System(unittest.TestCase):
+    def test_screen(self):
+        app = system.System(config.DEFAULTS)
+        app.cpu, app.gpu = 100, Usage(7, 49, 26)
+
+        def shown():
+            lcd, frame = FakeLcd(), Frame()
+            with (mock.patch("lcd_display.stats.memory", return_value=(8, 32)),
+                  mock.patch("lcd_display.stats.temperature", return_value=43.75)):
+                app.draw(frame)
+            lcd.feed(Renderer().render(frame.cells))
+            return lcd.text()
+
+        self.assertEqual(shown(), ("□100% 44\xdf □ 25% ", "□  7% 49\xdf □ 26% "))
+        app.gpu = None
+        self.assertEqual(shown()[1], "□ --% --\xdf □ --% ")
+
+    def test_sensor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            self.assertIsNone(stats.cpu_sensor(Path(temp)))
+            for i, name in enumerate(("nvme", "zenpower")):
+                hwmon = Path(temp, f"hwmon{i}")
+                hwmon.mkdir()
+                (hwmon / "name").write_text(name + "\n")
+                (hwmon / "temp1_input").write_text("43750\n")
+            sensor = stats.cpu_sensor(Path(temp))
+            self.assertEqual(sensor.parent.name, "hwmon1")
+            self.assertEqual(stats.temperature(sensor), 43.75)
+        self.assertIsNone(stats.temperature(sensor))
 
 
 class Icons(unittest.TestCase):

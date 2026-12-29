@@ -5,28 +5,25 @@ import time
 from . import App
 
 
-def _glyph(*rows: str) -> bytes:
-    return bytes(int(row.replace(".", "0").replace("#", "1"), 2) for row in rows)
+def _bars(*lit: int) -> bytes:
+    return bytes(0x1F if row in lit else 0 for row in range(8))
 
 
-# All digits are built from these 8, as the LCD cannot hold more. The right
-# hand pieces leave a gap to the next digit.
-_BAR, _GAP, _LEFT, _RIGHT = "#####", ".....", "#####", "####."
+# Separate segments, as on a digital watch. The LCD holds 8 custom characters,
+# so there cannot be more pieces than that.
 PIECES = {
-    "[": _glyph("..###", ".####", *[_LEFT] * 6),  # top left
-    "]": _glyph("##...", "###..", *[_RIGHT] * 6),  # top right
-    "(": _glyph(*[_LEFT] * 6, ".####", "..###"),  # bottom left
-    ")": _glyph(*[_RIGHT] * 6, "###..", "##..."),  # bottom right
-    "-": _glyph(_BAR, _BAR, *[_GAP] * 6),
-    "_": _glyph(*[_GAP] * 6, _BAR, _BAR),
-    "=": _glyph(_BAR, _BAR, *[_GAP] * 4, _BAR, _BAR),
-    "~": _glyph(_BAR, *[_GAP] * 5, _BAR, _BAR),
+    "[": bytes([0, *[0b00011] * 6, 0]),
+    "]": bytes([0, *[0b11000] * 6, 0]),
+    "-": _bars(0, 1),
+    "=": _bars(0, 1, 7),
+    "~": _bars(7),
+    "_": _bars(6, 7),
     " ": 0x20,
 }
 DIGITS = {
-    "0": ("[-]", "(_)"), "1": ("-] ", "_)_"), "2": ("==]", "(~~"), "3": ("==]", "~~)"),
-    "4": ("(_]", "  )"), "5": ("[==", "~~)"), "6": ("[==", "(~)"), "7": ("--]", "  )"),
-    "8": ("[=]", "(~)"), "9": ("[=]", "~~)"),
+    "0": ("[-]", "[_]"), "1": ("  ]", "  ]"), "2": (" =]", "[_ "), "3": (" =]", " _]"),
+    "4": ("[~]", "  ]"), "5": ("[= ", " _]"), "6": ("[= ", "[_]"), "7": (" -]", "  ]"),
+    "8": ("[=]", "[_]"), "9": ("[=]", " _]"),
 }
 
 
@@ -35,8 +32,7 @@ class Clock(App):
 
     def draw(self, frame) -> None:
         now = time.localtime()
-        hours, minutes = time.strftime("%H", now), time.strftime("%M", now)
-        for col, digit in zip((0, 3, 7, 10), hours + minutes):
+        for col, digit in zip((0, 3, 7, 10), time.strftime("%H%M", now)):
             for row, pieces in enumerate(DIGITS[digit]):
                 frame.put(row, col, [PIECES[p] for p in pieces])
         dot = "・" if frame.katakana else "."  # in ROM, so it needs no glyph

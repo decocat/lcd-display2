@@ -31,7 +31,7 @@ class DaemonTest(unittest.TestCase):
         self.addCleanup(self.daemon.stderr.close)
         self.addCleanup(self.daemon.wait)
         self.addCleanup(self.daemon.kill)
-        self.until(lambda: "CPU" in self.board.text()[0])
+        self.until(lambda: "%" in self.board.text()[0])
 
     def until(self, condition, timeout=10):
         end = time.monotonic() + timeout
@@ -50,7 +50,7 @@ class DaemonTest(unittest.TestCase):
         self.assertTrue(self.board.light)
         self.cli("notify", "Hello", "world", "--seconds", "1")
         self.until(lambda: self.board.text() == ("□□ Hello        ", "□□ world        "))
-        self.until(lambda: "CPU" in self.board.text()[0], 3)
+        self.until(lambda: "%" in self.board.text()[0], 3)
 
     def test_switching(self):
         self.assertIn("* system", self.cli("status"))
@@ -66,7 +66,7 @@ class DaemonTest(unittest.TestCase):
         self.assertIn("switching: manual for 10", self.cli("status"))
         self.assertIn("* clock", self.cli("status"))
         self.cli("auto")
-        self.until(lambda: "CPU" in self.board.text()[0])
+        self.until(lambda: "%" in self.board.text()[0])
         self.assertIn("no app named", self.cli("app", "nope", ok=False))
         self.assertIn("no icon named", self.cli("notify", "x", "--icon", "nope", ok=False))
 
@@ -101,20 +101,20 @@ class DaemonTest(unittest.TestCase):
         press("ins", "del", "down", "ins")
         self.until(lambda: not self.board.light)
         press("ins")  # only turns the light on
-        self.until(lambda: self.board.light and "CPU" in self.board.text()[0])
+        self.until(lambda: self.board.light and "%" in self.board.text()[0])
         self.cli("notify", "Hello", "--seconds", "60")
         self.until(lambda: "Hello" in self.board.text()[0])
         press("del")
-        self.until(lambda: "CPU" in self.board.text()[0])
+        self.until(lambda: "%" in self.board.text()[0])
 
     def test_repaints_after_reboot_and_silence(self):
         self.board.reboot()
-        self.until(lambda: "CPU" in self.board.text()[0] and self.board.light)
+        self.until(lambda: "%" in self.board.text()[0] and self.board.light)
         self.board.mute = True
         time.sleep(1.5)
         self.board.reset()
         self.board.mute = False
-        self.until(lambda: "RAM" in self.board.text()[1] and self.board.light)
+        self.until(lambda: "%" in self.board.text()[1] and self.board.light)
 
     def test_second_daemon_refuses(self):
         self.assertIn("already running", self.cli("daemon", ok=False))

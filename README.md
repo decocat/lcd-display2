@@ -8,7 +8,7 @@ Wemos D1 mini over USB serial.
   - `music`: a car stereo with track, time, spectrum and scrolling title
   - `claude`: running Claude Code sessions, with activity, run time, tokens and
     plan limits
-  - `system`: CPU and memory
+  - `system`: use, temperature and memory of the CPU and an NVIDIA GPU
   - `clock`: big digits and the date
 - **Overlays** cover the app for a few seconds: song changes, sustained high
   CPU or memory use, Claude Code needing you or finishing, and anything sent

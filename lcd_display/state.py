@@ -21,7 +21,8 @@ def load() -> dict:
         return {}
 
 
-def save(state: dict) -> None:
+def update(key: str, value) -> None:
+    state = load() | {key: value}
     path = _path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -18,7 +18,7 @@ from .screen import COLS, SCROLL_INTERVAL, Frame
 
 log = logging.getLogger(__name__)
 
-TITLE = 1.5  # seconds the name of the app shows after switching by hand
+TITLE = 0.5  # seconds the name of the app shows after switching by hand
 
 
 def socket_path() -> Path:
@@ -155,7 +155,7 @@ class Daemon:
 
     def toggle(self, name: str) -> None:
         self.enabled[name] = not self.enabled[name]
-        state.save({"overlays": self.enabled})
+        state.update("overlays", self.enabled)
 
     def key(self, key: str) -> None:
         if key not in KEYS:
