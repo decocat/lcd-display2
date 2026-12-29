@@ -44,7 +44,10 @@ class System(App):
         frame.text(row, 5, number(temperature, 3))
         # The ROM has no degree sign, but a katakana mark that looks like one.
         frame.put(row, 8, [0xDF if frame.katakana else ord("C")])
-        frame.icon(row, 10, icons.load("ram"))
+        if row == 0:
+            frame.icon(row, 10, icons.load("ram"))
+        else:
+            frame.text(row, 10, "V")  # VRAM
         frame.text(row, 11, number(memory, 3) + "%")
 
     def draw(self, frame) -> None:

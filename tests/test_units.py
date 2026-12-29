@@ -302,9 +302,9 @@ class System(unittest.TestCase):
             lcd.feed(Renderer().render(frame.cells))
             return lcd.text()
 
-        self.assertEqual(shown(), ("□100% 44\xdf □ 25% ", "□  7% 49\xdf □ 26% "))
+        self.assertEqual(shown(), ("□100% 44\xdf □ 25% ", "□  7% 49\xdf V 26% "))
         app.gpu = None
-        self.assertEqual(shown()[1], "□ --% --\xdf □ --% ")
+        self.assertEqual(shown()[1], "□ --% --\xdf V --% ")
 
     def test_sensor(self):
         with tempfile.TemporaryDirectory() as temp:
