@@ -84,8 +84,8 @@ Without the module, settings are read from `~/.config/lcd-display/config.toml`.
 
 ### Icons
 
-An icon is a text file where `#` is a lit pixel, 5 or 10 pixels wide and 8 or
-16 tall. See [`lcd_display/icons`](lcd_display/icons). Files in
+An icon is a text file where `#` is a lit pixel, a multiple of 5 pixels wide
+and 8 or 16 tall. See [`lcd_display/icons`](lcd_display/icons). Files in
 `~/.config/lcd-display/icons/NAME.txt` add to or replace the built-in ones.
 
 The LCD can show 8 different custom characters at once. Each 5x8 block of an

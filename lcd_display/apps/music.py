@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from .. import icons
 from ..audio import record
-from ..screen import LOOP_INTERVAL
+from ..screen import redraw_interval
 from . import App
 
 SEPARATOR = "\x1f"
@@ -122,7 +122,8 @@ class Spectrum:
 
 
 class Music(App):
-    interval = LOOP_INTERVAL
+    SPEED = 6.0  # characters per second the title scrolls
+    interval = redraw_interval(SPEED)
     covers = {"song"}
 
     def __init__(self, config: dict) -> None:
@@ -180,4 +181,4 @@ class Music(App):
         if playing or now % 1 < 0.6:  # blinks while paused
             frame.text(0, 12 - len(clock), clock)
         frame.put(0, 13, self.spectrum.cells())
-        frame.loop(1, track.text, self.started, now)
+        frame.loop(1, track.text, self.started, now, self.SPEED)

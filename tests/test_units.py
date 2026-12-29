@@ -18,7 +18,7 @@ from lcd_display.overlays import Overlay
 from lcd_display.overlays.claude import Tracker as ClaudeTracker
 from lcd_display.overlays.resources import Alarm
 from lcd_display.overlays.song import SEPARATOR, Tracker
-from lcd_display.screen import LOOP_SPEED, MARQUEE_SPEED, Frame, Renderer, scrolled, encode, marquee_time
+from lcd_display.screen import MARQUEE_SPEED, Frame, Renderer, scrolled, encode, marquee_time
 
 
 class Encode(unittest.TestCase):
@@ -64,7 +64,7 @@ class Rendering(unittest.TestCase):
 
     def test_scroll_steps_are_even(self):
         rng = random.Random(1)
-        for speed in (LOOP_SPEED, MARQUEE_SPEED):
+        for speed in (6, 8, 10):
             interval = 1 / speed / 2
             for phase in (0, 0.25, 0.49, 0.5, 0.51, 0.9):
                 started = (1000 + phase) * interval
@@ -116,9 +116,9 @@ class Music(unittest.TestCase):
     def test_loop_wraps(self):
         frame = Frame()
         text = "0123456789abcdefghij"
-        frame.loop(0, text, 0, 0)
+        frame.loop(0, text, 0, 0, 6)
         self.assertEqual(bytes(frame.cells[:16]), b"0123456789abcdef")
-        frame.loop(0, text, 0, 1.5 + 18.5 / LOOP_SPEED)
+        frame.loop(0, text, 0, 1.5 + 18.5 / 6, 6)
         self.assertEqual(bytes(frame.cells[:16]), b"ij    0123456789")
 
     def test_spectrum(self):
@@ -194,7 +194,14 @@ class Claude(unittest.TestCase):
             lcd.feed(renderer.render(frame.cells))
             return lcd.text()
 
+        clock = mock.patch("time.monotonic", side_effect=lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.now = 1500.0
+        self.assertEqual(shown(), ("□□□Claude       ", "□□ not running  "))
+        self.now = 1501.2  # the z's blink
         self.assertEqual(shown(), ("□□ Claude       ", "□□ not running  "))
+        self.assertLessEqual(sum(slot is not None for slot in renderer.slots), 8)
         now = time.time()
         app.sessions = [claude.Session("a", "one", "idle", now, now),
                         claude.Session("b", "two", "busy", now, now)]

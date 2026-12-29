@@ -71,24 +71,29 @@ class Frame:
             start = min(len(data) - width, scrolled(started, now, MARQUEE_SPEED))
         self.put(row, col, data[start : start + width])
 
-    def loop(self, row: int, text: str, started: float, now: float, col: int = 0) -> None:
+    def loop(
+        self, row: int, text: str, started: float, now: float, speed: float, col: int = 0
+    ) -> None:
         """Text from `col` onwards that goes round and round if it does not fit."""
         data = encode(text, self.katakana)
         width = COLS - col
         if len(data) > width:
             data += b" " * 4
-            start = scrolled(started, now, LOOP_SPEED) % len(data)
+            start = scrolled(started, now, speed) % len(data)
             data = (data[start:] + data)[:width]
         self.put(row, col, data)
 
 
 HOLD = 1.5  # seconds a marquee rests at either end
-LOOP_SPEED = 6.0  # characters per second, in apps
-MARQUEE_SPEED = 8.0  # and in overlays, which are only up for a moment
-# Redraw interval for anything that scrolls. A step has to be a whole number of
-# redraws, or the scrolling stutters.
-LOOP_INTERVAL = 1 / LOOP_SPEED / 2
-MARQUEE_INTERVAL = 1 / MARQUEE_SPEED / 2
+MARQUEE_SPEED = 10.0  # characters per second
+
+
+def redraw_interval(speed: float) -> float:
+    """How often to draw something that scrolls at this speed.
+
+    A step has to be a whole number of redraws, or the scrolling stutters.
+    """
+    return 1 / speed / 2
 
 
 def scrolled(started: float, now: float, speed: float) -> int:
@@ -97,7 +102,7 @@ def scrolled(started: float, now: float, speed: float) -> int:
     Counts whole redraws. With plain seconds, a step can fall right on a redraw,
     and then comes one too early or too late at random.
     """
-    interval = 1 / speed / 2
+    interval = redraw_interval(speed)
     redraws = round(now / interval) - round(started / interval)
     return max(0, redraws - round(HOLD / interval)) // 2
 

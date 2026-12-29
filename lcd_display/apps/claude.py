@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import icons
-from ..screen import LOOP_INTERVAL
+from ..screen import redraw_interval
 from . import App
 
 log = logging.getLogger(__name__)
@@ -241,7 +241,8 @@ class Watcher:
 
 
 class Claude(App):
-    interval = LOOP_INTERVAL
+    SPEED = 10.0  # characters per second the message scrolls
+    interval = redraw_interval(SPEED)
 
     def __init__(self, config: dict) -> None:
         super().__init__(config)
@@ -270,8 +271,9 @@ class Claude(App):
         order = {"busy": 1, "idle": 2}  # anything else comes first
         first = min((order.get(s.status, 0) for s in self.sessions), default=0)
         group = [s for s in self.sessions if order.get(s.status, 0) == first]
+        asleep = "claude-zzz" if now % 1.5 < 1 else "claude-idle"
         if not group:
-            frame.icon(0, 0, icons.load("claude-idle"))
+            frame.icon(0, 0, icons.load(asleep))
             frame.text(0, TEXT, "Claude")
             frame.text(1, TEXT, "not running")
             return
@@ -288,7 +290,7 @@ class Claude(App):
         frame.text(0, TEXT, pages[self.page % len(pages)])
 
         if session.status == "idle":
-            icon = "claude-idle"
+            icon = asleep
         else:
             icon = f"claude{1 + int(now * 2) % 2}"
         frame.icon(0, 0, icons.load(icon))
@@ -297,4 +299,4 @@ class Claude(App):
         if message != self.shown:
             self.shown, self.shown_at = message, now
         if session.status != "waiting" or now % 1 < 0.7:
-            frame.loop(1, message, self.shown_at, now, TEXT)
+            frame.loop(1, message, self.shown_at, now, self.SPEED, TEXT)
