@@ -8,6 +8,7 @@ import tty
 
 class FakeLcd:
     def __init__(self):
+        self.history = []  # what was visible after each frame
         self.reset()
 
     def reset(self):
@@ -31,6 +32,7 @@ class FakeLcd:
                 pass
             elif c == 0x14:
                 self.light = self.want_light
+                self.history.append(self.cells())
                 answer += b"\x06"
             elif self.in_cgram:
                 self.cgram[self.address % 64] = c & 0x1F

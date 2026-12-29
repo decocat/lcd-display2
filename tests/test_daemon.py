@@ -10,11 +10,15 @@ import unittest
 from pathlib import Path
 
 from fake_board import FakeBoard
+from lcd_display import segments
+from lcd_display.screen import Frame
 
 ROOT = Path(__file__).parent.parent
 
 
-class DaemonTest(unittest.TestCase):
+class DaemonCase(unittest.TestCase):
+    greet = "false"
+
     def setUp(self):
         self.board = FakeBoard()
         temp = tempfile.TemporaryDirectory()
@@ -22,8 +26,19 @@ class DaemonTest(unittest.TestCase):
         self.env = {**os.environ, "XDG_RUNTIME_DIR": temp.name, "XDG_CONFIG_HOME": temp.name,
                     "XDG_STATE_HOME": temp.name,
                     "PYTHONPATH": str(ROOT)}
+        # Stand-ins for logind: a signal is a line written to a pipe.
+        self.temp = Path(temp.name)
+        os.mkfifo(self.temp / "signal")
+        for name, script in (
+            ("busctl", 'read line < "$XDG_RUNTIME_DIR/signal"; echo "$line"'),
+            ("systemd-inhibit", 'touch "$XDG_RUNTIME_DIR/delay"; cat; rm "$XDG_RUNTIME_DIR/delay"'),
+        ):
+            tool = self.temp / name
+            tool.write_text("#!/bin/sh\n" + script + "\n")
+            tool.chmod(0o755)
+        self.env["PATH"] = f"{temp.name}:{self.env['PATH']}"
         settings = Path(temp.name, "test.toml")
-        settings.write_text('app = "system"\n[song]\nenable = false\n[resources]\nenable = false\n[claude]\nenable = false\n[auto]\norder = []\n')
+        settings.write_text(f'app = "system"\ngreet = {self.greet}\n[song]\nenable = false\n[resources]\nenable = false\n[claude]\nenable = false\n[volume]\nenable = false\n[auto]\norder = []\n')
         self.daemon = subprocess.Popen(
             [sys.executable, "-m", "lcd_display", "daemon",
              "--config", settings, "--port", self.board.path],
@@ -46,6 +61,44 @@ class DaemonTest(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result.stdout + result.stderr
 
+
+class GreetingTest(DaemonCase):
+    greet = "true"
+
+    def shown(self, col, word):
+        frame = Frame()
+        segments.write(frame, col, word)
+        return frame.cells in self.board.history
+
+    def test_hello_and_goodbye(self):
+        for length in range(1, 6):
+            self.assertTrue(self.shown(0, "HELLO"[:length]))
+        self.assertFalse(self.shown(2, "GOOD"))
+        self.daemon.send_signal(signal.SIGTERM)
+        self.assertEqual(self.daemon.wait(6), 0)
+        self.assertTrue(self.shown(2, "GOOD") and self.shown(3, "BYE"))
+        self.assertEqual(self.board.text(), (" " * 16, " " * 16))
+        self.assertFalse(self.board.light)
+
+    def test_suspend(self):
+        delay = self.temp / "delay"
+        self.until(delay.exists)
+        self.board.history.clear()
+        (self.temp / "signal").write_text('{"type":"b","data":[true]}\n')
+        self.until(lambda: self.shown(3, "BYE"))
+        self.assertTrue(delay.exists())  # suspending has to wait until it is dark
+        self.until(lambda: not delay.exists())
+        self.assertFalse(self.board.light)
+        count = len(self.board.history)
+        time.sleep(1.5)
+        self.assertEqual(len(self.board.history), count)
+        (self.temp / "signal").write_text('{"type":"b","data":[false]}\n')
+        self.until(lambda: "%" in self.board.text()[0])
+        self.assertTrue(self.shown(0, "HELLO") and self.board.light)
+        self.until(delay.exists)  # ready for the next time
+
+
+class DaemonTest(DaemonCase):
     def test_overlay_covers_app_then_leaves(self):
         self.assertTrue(self.board.light)
         self.cli("notify", "Hello", "world", "--seconds", "1")
@@ -93,9 +146,9 @@ class DaemonTest(unittest.TestCase):
         press("left")
         shows("\x7f  Automatic   ~", "     System     ")
         press("down", "up", "up", "right")
-        shows("Overlays     1/3", "~Song        off")
+        shows("Overlays     1/4", "~Song        off")
         press("ins")
-        shows("Overlays     1/3", "~Song         on")
+        shows("Overlays     1/4", "~Song         on")
         saved = Path(self.env["XDG_STATE_HOME"], "lcd-display/state.json").read_text()
         self.assertIn('"song": true', saved)
         press("ins", "del", "down", "ins")

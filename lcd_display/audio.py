@@ -1,9 +1,10 @@
-"""Audio capture through pw-record."""
+"""Audio capture and volumes, through PipeWire's command line tools."""
 
 import array
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
 
@@ -48,19 +49,31 @@ async def record(
         await asyncio.sleep(2)
 
 
-async def _is_muted() -> bool:
+SINK, SOURCE = "@DEFAULT_SINK@", "@DEFAULT_SOURCE@"
+
+
+@dataclass(frozen=True)
+class Volume:
+    level: float  # 1 is 100%
+    muted: bool
+
+
+async def _volume(node: str) -> Volume | None:
     process = await asyncio.create_subprocess_exec(
-        "wpctl", "get-volume", "@DEFAULT_SOURCE@",
+        "wpctl", "get-volume", node,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
     )
     output, _ = await process.communicate()
-    return b"MUTED" in output
+    try:
+        return Volume(float(output.split()[1]), b"MUTED" in output)
+    except (IndexError, ValueError):
+        return None  # there is no such device right now
 
 
-async def mutes() -> AsyncIterator[bool]:
-    """Yield whether the default source is muted, now and after changes.
+async def volumes(node: str) -> AsyncIterator[Volume]:
+    """Yield the volume of SINK or SOURCE, now and after changes.
 
-    PipeWire's monitor only tells when to look, as finding the default source
+    PipeWire's monitor only tells when to look, as finding the default device
     and its state in there would take a lot more code than asking wpctl.
     """
     while True:
@@ -69,14 +82,16 @@ async def mutes() -> AsyncIterator[bool]:
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
         try:
-            yield await _is_muted()
+            if volume := await _volume(node):
+                yield volume
             tail = b""
             while data := await process.stdout.read(1 << 16):
                 data = tail + data
                 tail = data[-32:]  # a word can be split between two reads
-                if b'"mute"' in data or b"default.audio.source" in data:
+                if b'"mute"' in data or b'"default.audio.' in data:
                     tail = b""
-                    yield await _is_muted()
+                    if volume := await _volume(node):
+                        yield volume
         finally:
             _kill(process)
         await process.wait()

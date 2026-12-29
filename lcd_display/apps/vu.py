@@ -6,7 +6,7 @@ import time
 from contextlib import aclosing
 
 from .. import icons
-from ..audio import mutes, record
+from ..audio import SOURCE, record, volumes
 from . import App
 
 RATE = 48000
@@ -16,6 +16,9 @@ SILENCE = -100.0
 class Vu(App):
     interval = 0.05
     SMOOTHING = 0.1  # weight of the previous level
+    HOT = -12.0  # dBFS; the bar is checkered above this
+    PEAK_HOLD = 20  # blocks of 50 ms the peak line stays
+    PEAK_FALL = 1.0  # dB it then drops per block
     NUMBER_INTERVAL = 0.2  # digits changing at 20 Hz are unreadable
 
     def __init__(self, config: dict) -> None:
@@ -23,22 +26,29 @@ class Vu(App):
         self.level = SILENCE
         self.number = self.number_max = SILENCE
         self.number_at = 0.0
+        self.peak = SILENCE
+        self.peak_age = 0
         self.muted = False
 
     def feed(self, samples) -> None:
         if not samples:
-            self.level = SILENCE
+            self.level = self.peak = SILENCE
             return
         peak = max(max(samples), -min(samples))
         db = max(SILENCE, 20 * math.log10(peak)) if peak > 0 else SILENCE
         self.level = self.SMOOTHING * self.level + (1 - self.SMOOTHING) * db
         self.number_max = max(self.number_max, self.level)
+        self.peak_age += 1
+        if self.peak_age > self.PEAK_HOLD:
+            self.peak -= self.PEAK_FALL
+        if self.level >= self.peak:
+            self.peak, self.peak_age = self.level, 0
 
     async def _watch_mute(self) -> None:
-        changes = mutes()
+        changes = volumes(SOURCE)
         async with aclosing(changes):
-            async for self.muted in changes:
-                pass
+            async for volume in changes:
+                self.muted = volume.muted
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as group:
@@ -65,4 +75,4 @@ class Vu(App):
         frame.icon(0, 0, icons.load("mic"))
         frame.text(0, 2, f"{text} dBFS")
         floor = self.config["vu"]["min_db"]
-        frame.bar(1, (self.level - floor) / -floor)
+        frame.bar(1, *((db - floor) / -floor for db in (self.level, self.peak, self.HOT)))

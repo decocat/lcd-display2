@@ -9,7 +9,7 @@ import time
 from functools import partial
 from pathlib import Path
 
-from . import auto, icons, state
+from . import auto, icons, segments, sleep, state
 from .apps import APPS, App, music
 from .link import Link
 from .menu import KEYS, Item, Menu
@@ -39,6 +39,7 @@ class Daemon:
         self.link = Link(config["port"])
         self.overlays: dict[str, Overlay] = {}
         self.wake = asyncio.Event()
+        self.screen = asyncio.Lock()  # held by what is drawing
         self.task: asyncio.Task | None = None
         self.app: App
         self.name = ""
@@ -265,11 +266,44 @@ class Daemon:
         finally:
             writer.close()
 
+    async def _play(self, *words: list[tuple[Frame, float]]) -> None:
+        for frame, seconds in [part for word in words for part in word]:
+            await self.link.show(frame.cells)
+            await asyncio.sleep(seconds)
+
+    async def _greet(self) -> None:
+        while not self.link.answering:  # the board may still be starting
+            await self.link.show(Frame().cells)
+            await asyncio.sleep(0.1)
+        await self._play(segments.animation("HELLO", 0.15, 1.0))
+
+    async def _part(self) -> None:
+        if self.config["greet"] and self.link.answering:
+            await self._play(
+                segments.animation("GOOD", 0.1, 0.5), segments.animation("BYE", 0.1, 0.8)
+            )
+        await self.link.blank()
+
+    async def _before_sleep(self) -> None:
+        await self.screen.acquire()  # until waking up
+        await self._part()
+
+    async def _after_sleep(self) -> None:
+        try:
+            if self.config["greet"]:
+                await self._greet()
+        finally:
+            self.screen.release()
+
     async def _loop(self) -> None:
+        if self.config["greet"]:
+            async with self.screen:
+                await self._greet()
         while True:
             self.wake.clear()
-            frame, interval = self.draw()
-            await self.link.show(frame.cells)
+            async with self.screen:
+                frame, interval = self.draw()
+                await self.link.show(frame.cells)
             # On a fixed grid, so that the time spent drawing does not add up.
             delay = interval - time.monotonic() % interval
             try:
@@ -296,6 +330,9 @@ class Daemon:
             asyncio.create_task(_guard(name, run(self.config[name], partial(self._show_from, name))))
             for name, run in SOURCES.items()
         ]
+        sources.append(asyncio.create_task(
+            _guard("sleep", sleep.watch(self._before_sleep, self._after_sleep))
+        ))
         if self.config["auto"]["enable"]:
             sources.append(asyncio.create_task(_guard("auto", self._auto())))
         try:
@@ -309,7 +346,7 @@ class Daemon:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            await self.link.blank()
+            await self._part()
 
 
 async def serve(config: dict) -> None:

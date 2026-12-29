@@ -4,19 +4,20 @@ Glanceable information on a 16x2 character LCD under the monitor, driven by a
 Wemos D1 mini over USB serial.
 
 - **Apps** fill the screen, one at a time:
-  - `vu`: input level in dBFS and a bar, or that the mic is muted
+  - `vu`: input level in dBFS and a bar with a peak line, or that the mic is muted
   - `music`: a car stereo with track, time, spectrum and scrolling title
   - `claude`: running Claude Code sessions, with activity, run time, tokens and
     plan limits
   - `system`: use, temperature and memory of the CPU and an NVIDIA GPU
   - `clock`: big digits and the date
-- **Overlays** cover the app for a few seconds: song changes, sustained high
+- **Overlays** cover the app for a few seconds: volume and song changes, sustained high
   CPU or memory use, Claude Code needing you or finishing, and anything sent
   with `lcd-display notify`.
 
 It picks the app by itself: `vu` while an application records the mic, `claude`
 while Claude Code works, `music` while something plays, and otherwise the clock.
-Switching by hand overrules that for 10 minutes. The order and times are in the
+It also says HELLO and GOOD BYE when it starts and stops,
+and around suspending. Switching by hand overrules that for 10 minutes. The order and times are in the
 `auto` settings.
 
 The PC does all the drawing. The firmware only forwards bytes to the LCD, so

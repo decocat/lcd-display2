@@ -74,8 +74,13 @@ class Link:
     def close(self) -> None:
         if self.fd is not None:
             asyncio.get_running_loop().remove_reader(self.fd)
+            try:  # only matters if something else has it open as well
+                fcntl.ioctl(self.fd, termios.TIOCNXCL)
+            except OSError:
+                pass  # unplugged
             os.close(self.fd)
             self.fd = None
+        self.answering = None
 
     def _readable(self) -> None:
         try:

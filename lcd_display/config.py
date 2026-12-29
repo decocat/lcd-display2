@@ -7,6 +7,7 @@ from pathlib import Path
 DEFAULTS = {
     "port": "/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0",
     "app": "clock",  # shown at startup, and when nothing below is going on
+    "greet": True,  # HELLO and GOOD BYE, also around suspending
     "auto": {
         "enable": True,
         # The first of these with something to show: an application records the
@@ -37,6 +38,10 @@ DEFAULTS = {
         "enable": True,
         "seconds": 5,
         "finished_after": 30,  # seconds a task took to be worth announcing
+    },
+    "volume": {
+        "enable": True,
+        "seconds": 1.5,
     },
 }
 

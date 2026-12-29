@@ -39,10 +39,11 @@ class Overlay:
 
 Show = Callable[[Overlay], None]
 
-from . import claude, resources, song  # noqa: E402
+from . import claude, resources, song, volume  # noqa: E402
 
 SOURCES: dict[str, Callable[[dict, Show], Awaitable[None]]] = {
     "song": song.run,
     "resources": resources.run,
     "claude": claude.run,
+    "volume": volume.run,
 }

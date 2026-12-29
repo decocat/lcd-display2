@@ -17,6 +17,8 @@ from lcd_display.apps.vu import Vu
 from lcd_display.overlays import Overlay
 from lcd_display.overlays.claude import Tracker as ClaudeTracker
 from lcd_display.overlays.resources import Alarm
+from lcd_display.audio import Volume
+from lcd_display.overlays.volume import VolumeOverlay
 from lcd_display.overlays.song import SEPARATOR, Tracker
 from lcd_display.screen import MARQUEE_SPEED, Frame, Renderer, scrolled, encode, marquee_time
 
@@ -61,6 +63,33 @@ class Rendering(unittest.TestCase):
             frame.bar(1, fraction)
             top = [c[0] if isinstance(c, bytes) else 0 for c in frame.cells[16:]]
             self.assertEqual("".join(f"{r:05b}" for r in top), "1" * pixels + "0" * (80 - pixels))
+
+    def test_bar_peak(self):
+        for peak, line in ((0, None), (0.5, 39), (0.75, 59), (1, 79), (2, 79)):
+            frame = Frame()
+            frame.bar(1, 0.5, peak)
+            row = "".join(f"{c[0] if isinstance(c, bytes) else 0:05b}" for c in frame.cells[16:])
+            expected = ["1"] * 40 + ["0"] * 40
+            if line:
+                expected[line] = "1"
+            self.assertEqual(row, "".join(expected))
+
+    def test_bar_hot(self):
+        frame = Frame()
+        frame.bar(1, 1, 0, 0.8)  # 64 pixels are solid
+        rows = ["".join(f"{glyph[y]:05b}" for glyph in frame.cells[16:]) for y in (0, 1)]
+        self.assertEqual(rows, ["1" * 64 + "1" + "10101" * 3, "1" * 64 + "0" + "01010" * 3])
+
+    def test_vu_fits_the_glyph_memory(self):
+        vu = Vu(config.DEFAULTS)
+        most = 0
+        for level in range(-61, 1):
+            for peak in range(level, 1):
+                vu.level, vu.peak = level, peak
+                frame = Frame()
+                vu.draw(frame)
+                most = max(most, len({c for c in frame.cells if isinstance(c, bytes)}))
+        self.assertLessEqual(most, 8)
 
     def test_scroll_steps_are_even(self):
         rng = random.Random(1)
@@ -354,6 +383,33 @@ class Logic(unittest.TestCase):
         frame = Frame()
         vu.draw(frame)
         self.assertEqual(bytes(frame.cells[2:11]), b"MIC MUTED")
+
+    def test_vu_peak_holds_then_falls(self):
+        vu = Vu(config.DEFAULTS)
+        for _ in range(5):
+            vu.feed(array.array("f", [0.5] * 2400))
+        quiet = array.array("f", [0.01] * 2400)
+        for _ in range(vu.PEAK_HOLD):
+            vu.feed(quiet)
+        self.assertAlmostEqual(vu.peak, -6.02, places=1)
+        self.assertAlmostEqual(vu.level, -40, places=1)
+        for _ in range(10):
+            vu.feed(quiet)
+        self.assertAlmostEqual(vu.peak, -16.02, places=1)
+        for _ in range(50):
+            vu.feed(quiet)
+        self.assertLess(vu.peak - vu.level, 1.1)
+
+    def test_volume_overlay(self):
+        def shown(volume):
+            lcd, frame = FakeLcd(), Frame()
+            VolumeOverlay("volume", "speaker", ("", ""), volume=volume).draw(frame, 0)
+            lcd.feed(Renderer().render(frame.cells))
+            return lcd.text()
+
+        self.assertEqual(shown(Volume(0.5, False)), ("□ VOLUME     50%", "□" * 8 + " " * 8))
+        self.assertEqual(shown(Volume(1.2, False)), ("□ VOLUME    120%", "□" * 16))
+        self.assertEqual(shown(Volume(0.5, True)), ("□ VOLUME    MUTE", " " * 16))
 
     def test_song_tracker(self):
         tracker = Tracker(["Firefox"])

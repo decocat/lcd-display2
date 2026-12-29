@@ -54,13 +54,24 @@ class Frame:
         for r, glyphs in enumerate(icon[: ROWS - row]):
             self.put(row + r, col, glyphs)
 
-    def bar(self, row: int, fraction: float) -> None:
-        """A bar across the whole row, one pixel column at a time."""
-        filled = round(max(0.0, min(1.0, fraction)) * COLS * 5)
+    def bar(self, row: int, fraction: float, peak: float = 0.0, hot: float = 1.0) -> None:
+        """A bar across the whole row, checkered above `hot`, with a line at `peak`."""
+        width = COLS * 5  # pixels
+        filled, line, solid = (
+            round(max(0.0, min(1.0, f)) * width) for f in (fraction, peak, hot)
+        )
+
+        def lit(x: int, y: int) -> bool:
+            # The pattern restarts in each character. That looks continuous, as
+            # the gap between two characters is about one pixel wide.
+            return x == line - 1 or x < filled and (x < solid or (x % 5 + y) % 2 == 0)
+
         for col in range(COLS):
-            n = min(5, max(0, filled - col * 5))
-            if n:
-                self.put(row, col, [bytes([0x1F & (0x1F << (5 - n))] * 8)])
+            glyph = bytes(
+                sum(lit(col * 5 + i, y) << (4 - i) for i in range(5)) for y in range(8)
+            )
+            if any(glyph):
+                self.put(row, col, [glyph])
 
     def marquee(self, row: int, col: int, text: str, started: float, now: float) -> None:
         """Text that scrolls if it does not fit to the right of `col`."""
