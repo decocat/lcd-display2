@@ -30,6 +30,15 @@ and around suspending. Switching by hand overrules that for 10 minutes. The orde
 The PC does all the drawing. The firmware only forwards bytes to the LCD, so
 new apps, overlays and icons never need a reflash.
 
+### Privacy
+
+The `claude` app and overlay read Claude Code's local files: the session list and
+transcripts in `~/.claude`, and `~/.claude.json` for the cached plan limits. These
+files can contain private data, but only the project name, status, token counts,
+limits and current tool call are used. The login tokens in
+`~/.claude/.credentials.json` are never read, and the program makes no network
+connections. Project names and tool descriptions do appear on the LCD.
+
 ## Use
 
 ```bash
