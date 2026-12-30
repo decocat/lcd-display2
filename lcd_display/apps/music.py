@@ -74,7 +74,8 @@ class Spectrum:
     """Bar heights from 1 to 8, from one band-pass filter per bar."""
 
     RATE = 16000
-    BANDS = (70, 170, 420, 1000, 2400, 5800)  # Hz
+    BANDS = (70, 120, 210, 370, 640, 1100, 1900, 3300, 5800)  # Hz
+    Q = 1.8  # sharpness of the filters; neighbours meet about halfway
     RANGE = 24.0  # dB between the lowest and highest bar
     FLOOR = -65.0  # dB; quieter than this is silence
     FALL = 1.2  # steps a bar drops per block
@@ -84,7 +85,7 @@ class Spectrum:
         self.filters = []
         for frequency in self.BANDS:
             w = 2 * math.pi * frequency / self.RATE
-            alpha = math.sin(w) / (2 * 1.2)  # Q = 1.2
+            alpha = math.sin(w) / (2 * self.Q)
             a0 = 1 + alpha
             self.filters.append((alpha / a0, -2 * math.cos(w) / a0, (1 - alpha) / a0))
         self.state = [(0.0, 0.0)] * len(self.BANDS)
@@ -110,19 +111,24 @@ class Spectrum:
             self.heights[i] = max(1.0, height, self.heights[i] - self.FALL)
 
     def cells(self) -> list[bytes]:
-        """Two bars per character."""
+        """Three bars per character, each one pixel wide.
+
+        The gap between two characters is about one pixel wide too, so the bars
+        are evenly spaced.
+        """
         cells = []
-        for left, right in zip(self.heights[::2], self.heights[1::2]):
+        for i in range(0, len(self.heights), 3):
+            bars = [round(height) for height in self.heights[i : i + 3]]
             cells.append(bytes(
-                (0b11000 if round(left) >= 8 - row else 0)
-                | (0b00011 if round(right) >= 8 - row else 0)
+                sum((bar >= 8 - row) << (4 - 2 * x) for x, bar in enumerate(bars))
                 for row in range(8)
             ))
         return cells
 
 
 class Music(App):
-    SPEED = 6.0  # characters per second the title scrolls
+    SPEED = 5.0  # characters per second the title scrolls
+    REST = 1.5  # seconds it stops at either end
     interval = redraw_interval(SPEED)
     covers = {"song"}
 
@@ -181,4 +187,4 @@ class Music(App):
         if playing or now % 1 < 0.6:  # blinks while paused
             frame.text(0, 12 - len(clock), clock)
         frame.put(0, 13, self.spectrum.cells())
-        frame.loop(1, track.text, self.started, now, self.SPEED)
+        frame.loop(1, track.text, self.started, now, self.SPEED, rest=self.REST)

@@ -83,14 +83,24 @@ class Frame:
         self.put(row, col, data[start : start + width])
 
     def loop(
-        self, row: int, text: str, started: float, now: float, speed: float, col: int = 0
+        self, row: int, text: str, started: float, now: float, speed: float, col: int = 0,
+        rest: float = 0.0,
     ) -> None:
-        """Text from `col` onwards that goes round and round if it does not fit."""
+        """Text from `col` onwards that goes round and round if it does not fit.
+
+        Each round it stops for `rest` seconds at the end of the text, and again
+        at the beginning.
+        """
         data = encode(text, self.katakana)
         width = COLS - col
         if len(data) > width:
+            end = len(data) - width
             data += b" " * 4
-            start = scrolled(started, now, speed) % len(data)
+            pause = round(rest * speed)  # in steps, which keeps them even
+            step = scrolled(started, now, speed) % (len(data) + 2 * pause)
+            if step > end:
+                step = max(end, step - pause)
+            start = min(step, len(data)) % len(data)
             data = (data[start:] + data)[:width]
         self.put(row, col, data)
 

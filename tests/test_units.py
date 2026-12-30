@@ -150,6 +150,19 @@ class Music(unittest.TestCase):
         frame.loop(0, text, 0, 1.5 + 18.5 / 6, 6)
         self.assertEqual(bytes(frame.cells[:16]), b"ij    0123456789")
 
+    def test_loop_rests_at_both_ends(self):
+        text = "0123456789abcdefghij"  # 4 characters too long
+        shown = []
+        for step in range(100):
+            frame = Frame()
+            frame.loop(0, text, 0, 1.5 + (step + 0.5) / 6, 6, rest=1.5)
+            shown.append(bytes(frame.cells[:16]))
+        start, end = text[:16].encode(), text[-16:].encode()
+        self.assertEqual(shown[4:14], [end] * 10)  # 1.5 s longer than one step
+        self.assertEqual(shown[14], b"56789abcdefghij ")
+        self.assertEqual(shown[33:43], [start] * 10)
+        self.assertEqual(shown[42:84], shown[:42])  # the next round is the same
+
     def test_spectrum(self):
         for band, frequency in enumerate(music.Spectrum.BANDS):
             spectrum = music.Spectrum()
@@ -159,7 +172,14 @@ class Music(unittest.TestCase):
             self.assertEqual(spectrum.heights.index(max(spectrum.heights)), band)
             for _ in range(10):
                 spectrum.feed([0.0] * 800)
-            self.assertEqual(spectrum.heights, [1.0] * 6)
+            self.assertEqual(spectrum.heights, [1.0] * 9)
+
+    def test_spectrum_cells(self):
+        spectrum = music.Spectrum()
+        spectrum.heights = [8.0, 1.0, 4.0] + [1.0] * 6
+        first, *rest = spectrum.cells()
+        self.assertEqual(first, bytes([0b10000] * 4 + [0b10001] * 3 + [0b10101]))
+        self.assertEqual(rest, [bytes([0] * 7 + [0b10101])] * 2)
 
 
 class Claude(unittest.TestCase):
