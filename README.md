@@ -6,8 +6,8 @@ Wemos D1 mini over USB serial.
 - **Apps** fill the screen, one at a time:
   - `vu`: input level in dBFS and a bar with a peak line, or that the mic is muted
   - `music`: a car stereo with track, time, spectrum and scrolling title
-  - `claude`: running Claude Code sessions, with activity, run time, tokens and
-    plan limits
+  - `claude`: running Claude Code sessions, with activity, context
+    size, output tokens and plan limits
   - `system`: use, temperature and memory of the CPU and an NVIDIA GPU
   - `clock`: big digits and the date
 - **Overlays** cover the app for a few seconds: volume and song changes, sustained high

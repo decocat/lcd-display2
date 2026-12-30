@@ -1,4 +1,4 @@
-"""Running Claude Code sessions: what they are doing, for how long, and tokens.
+"""Running Claude Code sessions: what they are doing, tokens, and plan limits.
 
 Reads the session registry and transcripts that Claude Code keeps in ~/.claude,
 and the plan limits it caches in ~/.claude.json. Their format is internal to Claude Code, so anything missing is tolerated.
@@ -14,7 +14,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import icons
-from ..screen import redraw_interval
+from ..icons import Glyph
+from ..screen import Frame, encode, redraw_interval
 from . import App
 
 log = logging.getLogger(__name__)
@@ -22,10 +23,12 @@ log = logging.getLogger(__name__)
 HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 # Next to the default directory, but inside a custom one.
 STATE = (HOME if "CLAUDE_CONFIG_DIR" in os.environ else Path.home()) / ".claude.json"
-LIMITS = {"five_hour": "5h", "seven_day": "7d"}
+LIMITS = {"five_hour": "5h", "seven_day": "7d"}  # with the names of their icons
+HIGH = 80.0  # percent of a limit from which Clawd gets an exclamation mark
 STALE = 3600.0  # seconds after which cached limits are not worth showing
 TEXT = 3  # column where the text starts, after the icon
 PAGE = 3.0  # seconds per statistic
+Page = list[str | Glyph]  # what the top row shows, from left to right
 VERB = 12.0  # seconds per verb
 STRIDE = 37  # verbs to move on by, as they are sorted; coprime to their number
 VERBS = (  # at most 10 letters, so that they fit with the dots
@@ -66,6 +69,18 @@ def duration(seconds: float) -> str:
     if hours >= 24:
         return f"{hours // 24}d{hours % 24:02}h"
     return f"{hours}h{minutes:02}m" if hours else f"{minutes}m{seconds:02}s"
+
+
+def symbol(name: str) -> Glyph:
+    """An icon of a single character."""
+    return icons.load(name)[0][0]
+
+
+def gauge(fraction: float) -> Glyph:
+    """The context icon, filled from its bottom line up."""
+    empty = symbol("context")
+    level = round(max(0.0, min(1.0, fraction)) * 6)
+    return bytes(0x1F if 6 - level <= row < 6 else line for row, line in enumerate(empty))
 
 
 def describe(name: str, arguments: dict) -> str:
@@ -136,8 +151,7 @@ class Session:
     id: str
     project: str
     status: str
-    started: float  # Unix time
-    since: float  # when the status last changed
+    since: float  # Unix time when the status last changed
     transcript: Transcript | None = None
 
     def message(self, now: float) -> str:
@@ -151,11 +165,15 @@ class Session:
             return list(self.transcript.calls.values())[-1]
         return VERBS[int(self.since + (now - self.since) // VERB * STRIDE) % len(VERBS)] + "..."
 
-    def pages(self, now: float) -> list[str]:
-        pages = [self.project, f"Up {duration(now - self.started)}"]
+    def pages(self, window: float) -> list[Page]:
+        """The statistics, given how many tokens the context can hold."""
+        pages: list[Page] = [[self.project]]
         if self.transcript and self.transcript.outputs:
-            pages.append(f"Tokens {tokens(self.transcript.output)}")
-            pages.append(f"Context {tokens(self.transcript.context)}")
+            context = self.transcript.context
+            pages.append([
+                gauge(context / window), f"{tokens(context)} ",
+                symbol("tokens"), tokens(self.transcript.output),
+            ])
         return pages
 
 
@@ -166,14 +184,19 @@ class Limit:
     resets: float  # Unix time
     fetched: float
 
-    def text(self, now: float) -> str | None:
-        """Percent used and time until the reset, or None if outdated."""
-        if now >= self.resets or now - self.fetched > STALE:
-            return None
+    def current(self, now: float) -> bool:
+        return now < self.resets and now - self.fetched <= STALE
+
+    def left(self, now: float) -> str:
+        """Time until the reset."""
         left = duration(self.resets - now)
-        if self.resets - now < 3600:
-            left = left.partition("m")[0] + "m"
-        return f"{self.label} {self.percent:.0f}% {left}"
+        return left.partition("m")[0] + "m" if self.resets - now < 3600 else left
+
+
+def limit_pages(limits: list[Limit], now: float) -> list[Page]:
+    return [
+        [symbol(x.label), f"{x.percent:.0f}% {x.left(now)}"] for x in limits if x.current(now)
+    ]
 
 
 def parse_limits(state: dict) -> list[Limit]:
@@ -217,13 +240,12 @@ class Watcher:
                 d = json.loads(path.read_text())
                 if not alive(int(d["pid"]), d.get("procStart")):
                     continue
-                started = d["startedAt"] / 1000
                 status = d.get("status", "busy")
                 if status == "shell":  # done, but a background command still runs
                     status = "idle"
                 session = Session(
                     d["sessionId"], Path(d["cwd"]).name or "/", status,
-                    started, d.get("statusUpdatedAt", d["startedAt"]) / 1000,
+                    d.get("statusUpdatedAt", d["startedAt"]) / 1000,
                 )
             except (OSError, ValueError, KeyError, TypeError):
                 continue  # half-written, or a format we do not know
@@ -279,19 +301,20 @@ class Claude(App):
             self.limits = await asyncio.to_thread(watcher.limits)
             await asyncio.sleep(1)
 
-    def pages(self, session: Session, now: float) -> list[str]:
-        limits = [text for limit in self.limits if (text := limit.text(now))]
-        return session.pages(now) + limits
+    def pages(self, session: Session, now: float) -> list[Page]:
+        return session.pages(self.config["claude"]["window"]) + limit_pages(self.limits, now)
 
-    def draw(self, frame) -> None:
+    def draw(self, frame: Frame) -> None:
         now, wall = time.monotonic(), time.time()
         # Sessions that want something hide the others; equals take turns.
         order = {"busy": 1, "idle": 2}  # anything else comes first
         first = min((order.get(s.status, 0) for s in self.sessions), default=0)
         group = [s for s in self.sessions if order.get(s.status, 0) == first]
+        high = any(x.current(wall) and x.percent >= HIGH for x in self.limits)
+        mark = "-high" if high else ""
         asleep = "claude-zzz" if now % 1.5 < 1 else "claude-idle"
         if not group:
-            frame.icon(0, 0, icons.load(asleep))
+            frame.icon(0, 0, icons.load(asleep + mark))
             frame.text(0, TEXT, "Claude")
             frame.text(1, TEXT, "not running")
             return
@@ -305,13 +328,17 @@ class Claude(App):
                 self.index = (self.index + 1) % len(group)
                 session = group[self.index]
         pages = self.pages(session, wall)
-        frame.text(0, TEXT, pages[self.page % len(pages)])
+        col = TEXT
+        for part in pages[self.page % len(pages)]:
+            cells = encode(part, frame.katakana) if isinstance(part, str) else [part]
+            frame.put(0, col, cells)
+            col += len(cells)
 
         if session.status == "idle":
             icon = asleep
         else:
             icon = f"claude{1 + int(now * 2) % 2}"
-        frame.icon(0, 0, icons.load(icon))
+        frame.icon(0, 0, icons.load(icon + mark))
 
         message = session.message(wall)
         if message != self.shown:

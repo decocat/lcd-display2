@@ -192,8 +192,8 @@ class Claude(unittest.TestCase):
         watcher = claude.Watcher(self.home)
         [s] = watcher.scan()
         self.assertEqual(s.message(time.time()), "Run the tests")
-        self.assertEqual(s.pages(s.started + 65),
-                         ["proj", "Up 1m05s", "Tokens 50", "Context 1.0k"])
+        self.assertEqual(s.pages(1000), [["proj"], [
+            claude.gauge(1), "1.0k ", claude.symbol("tokens"), "50"]])
         result = {"type": "tool_result", "tool_use_id": "t1"}
         self.add("user", end="", content=[result])  # half-written line
         self.assertTrue(watcher.scan()[0].transcript.calls)
@@ -232,10 +232,10 @@ class Claude(unittest.TestCase):
         self.assertEqual(shown(), ("□□ Claude       ", "□□ not running  "))
         self.assertLessEqual(sum(slot is not None for slot in renderer.slots), 8)
         now = time.time()
-        app.sessions = [claude.Session("a", "one", "idle", now, now),
-                        claude.Session("b", "two", "busy", now, now)]
+        app.sessions = [claude.Session("a", "one", "idle", now),
+                        claude.Session("b", "two", "busy", now)]
         self.assertEqual(shown()[0], "□□ two          ")
-        app.sessions.append(claude.Session("c", "three", "waiting", now, now))
+        app.sessions.append(claude.Session("c", "three", "waiting", now))
         self.assertEqual(shown()[0], "□□ three        ")
         self.assertEqual(app.sessions[2].message(now), "Needs you!")
         app.sessions[2].status = "paused"
@@ -249,12 +249,13 @@ class Claude(unittest.TestCase):
             "five_hour": window(100, "1970-01-01T03:12:00+00:00"),
             "seven_day": window(42, "1970-01-07T10:00:00+00:00"), "other": None}}
         five, seven = claude.parse_limits({"cachedUsageUtilization": cached})
-        self.assertEqual(five.text(0), "5h 100% 3h12m")
-        self.assertEqual(seven.text(0), "7d 42% 6d10h")
-        self.assertIsNone(seven.text(4000))  # stale
+        hours, days = claude.symbol("5h"), claude.symbol("7d")
+        pages = lambda now: claude.limit_pages([five, seven], now)
+        self.assertEqual(pages(0), [[hours, "100% 3h12m"], [days, "42% 6d10h"]])
+        self.assertEqual(pages(4000), [])  # stale
         five.fetched = 11000
-        self.assertEqual(five.text(11000), "5h 100% 8m")
-        self.assertIsNone(five.text(11520))  # already reset
+        self.assertEqual(pages(11000), [[hours, "100% 8m"]])
+        self.assertEqual(pages(11520), [])  # already reset
         self.assertEqual(claude.parse_limits({}), [])
         state = self.home / "state.json"
         watcher = claude.Watcher(self.home, state)
@@ -262,10 +263,46 @@ class Claude(unittest.TestCase):
         state.write_text(json.dumps({"cachedUsageUtilization": cached}))
         self.assertEqual(len(watcher.limits()), 2)
 
+    def test_pages_fit(self):
+        log = claude.Transcript(Path(), context=99_900, outputs={"m": 99_900})
+        limits = [claude.Limit(name, 79, 1e10, 1e10 - 1) for name in ("5h", "7d")]
+        high = [claude.Limit(name, 100, 1e10, 1e10 - 86399) for name in ("5h", "7d")]
+        app = claude.Claude(config.DEFAULTS)
+        lcd, renderer = FakeLcd(), Renderer()
+        for status in ("busy", "idle"):
+            session = claude.Session("a", "proj", status, 0, log)
+            for app.limits, wall in ((limits, 1e10 - 1), (high, 1e10 - 86399)):
+                app.sessions = [session]
+                pages = app.pages(session, wall)
+                self.assertEqual(len(pages), 4)
+                for page in pages:
+                    width = sum(len(p) if isinstance(p, str) else 1 for p in page)
+                    self.assertLessEqual(width, 13)
+                # Both frames of the icon, on every page.
+                for step in range(4 * len(pages)):
+                    app.page, now = step // 4, 1000 + step * 0.5
+                    app.page_at = now
+                    frame = Frame()
+                    with (mock.patch("time.monotonic", return_value=now),
+                          mock.patch("time.time", return_value=wall)):
+                        app.draw(frame)
+                    lcd.feed(renderer.render(frame.cells))
+                    self.assertEqual(lcd.cells(), frame.cells)  # no '?' for a glyph
+                    marked = frame.cells[0] in [
+                        icons.load(f"{name}-high")[0][0]
+                        for name in ("claude1", "claude2", "claude-idle", "claude-zzz")]
+                    self.assertEqual(marked, app.limits is high)
+
+    def test_gauge(self):
+        filled = lambda fraction: sum(row == 0x1F for row in claude.gauge(fraction)) - 1
+        self.assertEqual([filled(f / 6) for f in range(7)], list(range(7)))
+        self.assertEqual((filled(-1), filled(5)), (0, 6))
+        self.assertEqual(claude.gauge(0), claude.symbol("context"))
+
     def test_overlay(self):
         tracker = ClaudeTracker(30)
         feed = lambda status, since: tracker.feed(
-            [claude.Session("a", "proj", status, 0, since)])
+            [claude.Session("a", "proj", status, since)])
         self.assertEqual(feed("idle", 0), [])
         self.assertEqual(feed("busy", 100), [])
         self.assertEqual(feed("idle", 110), [])  # too short
@@ -284,7 +321,7 @@ class Claude(unittest.TestCase):
         self.assertEqual(claude.describe("mcp__x__look_up", {}), "look_up")
         for verb in claude.VERBS:
             self.assertLessEqual(len(verb + "..."), 13)
-        busy = claude.Session("a", "proj", "busy", 0, 0)
+        busy = claude.Session("a", "proj", "busy", 0)
         shown = {busy.message(i * claude.VERB) for i in range(len(claude.VERBS))}
         self.assertEqual(len(shown), len(claude.VERBS))  # gets to all of them
 
