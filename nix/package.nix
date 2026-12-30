@@ -9,6 +9,7 @@ python3Packages.buildPythonApplication {
     root = ../.;
     fileset = lib.fileset.unions [
       ../pyproject.toml
+      ../LICENSE
       ../tests
       (lib.fileset.fileFilter (f: f.hasExt "py" || f.hasExt "txt") ../lcd_display)
     ];
@@ -26,6 +27,7 @@ python3Packages.buildPythonApplication {
 
   meta = {
     description = "Apps and overlays for a 16x2 character LCD on a serial port";
+    license = lib.licenses.gpl3Only;
     mainProgram = "lcd-display";
     platforms = lib.platforms.linux;
   };

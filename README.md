@@ -3,6 +3,13 @@
 Glanceable information on a 16x2 character LCD under the monitor, driven by a
 Wemos D1 mini over USB serial.
 
+![Changing the volume, then switching apps with the menu keys](docs/demo.webp)
+
+| | |
+| --- | --- |
+| ![Music app](docs/music.jpg) | ![Claude app](docs/claude.jpg) |
+| ![System app](docs/system.jpg) | ![VU meter app](docs/vu.jpg) |
+
 - **Apps** fill the screen, one at a time:
   - `vu`: input level in dBFS and a bar with a peak line, or that the mic is muted
   - `music`: a car stereo with track, time, spectrum and scrolling title
@@ -51,7 +58,7 @@ closes after 10 seconds.
 
 ```nix
 inputs.lcd-display = {
-  url = "path:/path/to/lcd-display2";
+  url = "github:decocat/lcd-display2";
   inputs.nixpkgs.follows = "nixpkgs";
 };
 ```
@@ -71,6 +78,35 @@ This installs the command and a systemd user service, which starts with the
 graphical session. Your user must be in the `dialout` group. All settings and
 their defaults are in [`lcd_display/config.py`](lcd_display/config.py). Logs:
 `journalctl --user -u lcd-display -f`.
+
+## Other Linux distributions
+
+You need Python 3.11 or newer, PipeWire with WirePlumber, and `playerctl`.
+Only NixOS is tested.
+
+```bash
+pipx install git+https://github.com/decocat/lcd-display2
+sudo usermod -aG dialout $USER            # `uucp` on Arch; then log in again
+```
+
+Settings go in `~/.config/lcd-display/config.toml`. To start it with the
+session, save this as `~/.config/systemd/user/lcd-display.service` and run
+`systemctl --user enable --now lcd-display`:
+
+```ini
+[Unit]
+Description=16x2 LCD apps and overlays
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service wireplumber.service
+
+[Service]
+ExecStart=%h/.local/bin/lcd-display daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target
+```
 
 ## Development
 
@@ -100,10 +136,49 @@ icon is one, and a bar needs up to 2.
 
 ## Hardware
 
-HD44780 16x2 LCD with a PCF8574 I2C backpack at address `0x27`: SDA to D2, SCL
-to D1, and power from 5 V. A 100 µF or larger capacitor across the backpack's
-supply keeps the backlight stable. The protocol is described at the top of
-[`firmware/src/main.cpp`](firmware/src/main.cpp).
+- Wemos D1 mini (ESP8266)
+- HD44780 16x2 LCD with a PCF8574 I2C backpack
+- 100 µF or larger capacitor across the backpack's supply, which keeps the
+  backlight stable
+- Optionally the printed mount below, two M3 bolts with nuts, and double-sided tape
+
+| Backpack | D1 mini |
+| --- | --- |
+| VCC | 5V |
+| GND | G |
+| SDA | D2 |
+| SCL | D1 |
+
+Flash the firmware once with `pio run -d firmware -t upload`. The protocol is
+described at the top of [`firmware/src/main.cpp`](firmware/src/main.cpp).
 
 The backlight turns off when the service stops, or after 5 seconds without
 data from the PC.
+
+### If it does not work
+
+- **Backlight but no text**: turn the contrast screw on the backpack.
+- **Nothing at all**: the backpack may use address `0x3F` instead of `0x27`.
+  Change `LCD_ADDR` in `firmware/src/main.cpp` and flash again.
+- **The port cannot be opened**: find yours in `/dev/serial/by-id/` and set `port`.
+- **Wrong characters in Japanese titles**: the LCD has the European character
+  ROM. Set `katakana = false`.
+
+### Mount
+
+[`hardware/`](hardware) has the mount that holds the LCD under the monitor, as
+[STEP](hardware/mount.step) for printing and as the
+[FreeCAD source](hardware/mount.FCStd).
+
+1. Put an M3 bolt through each of the top two holes of the LCD board and the
+   matching holes in the mount, and secure it with a nut.
+2. Stick the top surface of the mount to the back of the monitor with
+   double-sided tape.
+
+The FreeCAD file also contains models of the LCD, the D1 mini and the monitor it
+was designed around, so check the fit against your own monitor first.
+
+## License
+
+The code is under the [GNU GPL, version 3](LICENSE). The mount in `hardware/` is
+under [CC BY-SA 4.0](hardware/LICENSE).
