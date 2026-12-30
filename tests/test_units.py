@@ -284,6 +284,9 @@ class Claude(unittest.TestCase):
         self.assertEqual(claude.describe("mcp__x__look_up", {}), "look_up")
         for verb in claude.VERBS:
             self.assertLessEqual(len(verb + "..."), 13)
+        busy = claude.Session("a", "proj", "busy", 0, 0)
+        shown = {busy.message(i * claude.VERB) for i in range(len(claude.VERBS))}
+        self.assertEqual(len(shown), len(claude.VERBS))  # gets to all of them
 
 
 class Automatic(unittest.TestCase):

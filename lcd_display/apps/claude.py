@@ -27,10 +27,28 @@ STALE = 3600.0  # seconds after which cached limits are not worth showing
 TEXT = 3  # column where the text starts, after the icon
 PAGE = 3.0  # seconds per statistic
 VERB = 12.0  # seconds per verb
-VERBS = (
-    "Pondering", "Noodling", "Doodling", "Tinkering", "Brewing", "Musing",
-    "Simmering", "Conjuring", "Scheming", "Whirring", "Vibing", "Clauding",
-    "Cooking", "Puzzling", "Hatching", "Marinating",
+STRIDE = 37  # verbs to move on by, as they are sorted; coprime to their number
+VERBS = (  # at most 10 letters, so that they fit with the dots
+    "Actioning", "Baking", "Beaming", "Beboppin'", "Befuddling", "Billowing",
+    "Blanching", "Bloviating", "Boogieing", "Booping", "Brewing", "Bunning",
+    "Burrowing", "Canoodling", "Cascading", "Channeling", "Churning", "Clauding",
+    "Coalescing", "Cogitating", "Composing", "Computing", "Concocting", "Conjuring",
+    "Cooking", "Crafting", "Creating", "Crunching", "Doing", "Doodling",
+    "Drizzling", "Ebbing", "Effecting", "Enchanting", "Fermenting", "Finagling",
+    "Flambéing", "Flowing", "Flummoxing", "Fluttering", "Forging", "Forming",
+    "Frolicking", "Frosting", "Galloping", "Garnishing", "Generating", "Gitifying",
+    "Grooving", "Gusting", "Hashing", "Hatching", "Herding", "Honking", "Ideating",
+    "Imagining", "Incubating", "Inferring", "Infusing", "Ionizing", "Levitating",
+    "Marinating", "Meandering", "Misting", "Moseying", "Mulling", "Musing",
+    "Mustering", "Nebulizing", "Nesting", "Noodling", "Nucleating", "Orbiting",
+    "Osmosing", "Perusing", "Pondering", "Pouncing", "Processing", "Proofing",
+    "Puttering", "Puzzling", "Roosting", "Ruminating", "Sautéing", "Scampering",
+    "Scheming", "Schlepping", "Scurrying", "Simmering", "Sketching", "Slithering",
+    "Smooshing", "Spelunking", "Spinning", "Sprouting", "Stewing", "Swirling",
+    "Swooping", "Symbioting", "Tempering", "Thinking", "Thundering", "Tinkering",
+    "Twisting", "Undulating", "Unfurling", "Vibing", "Waddling", "Wandering",
+    "Warping", "Whirring", "Whisking", "Wibbling", "Working", "Wrangling",
+    "Zesting", "Zigzagging",
 )
 
 
@@ -131,7 +149,7 @@ class Session:
             return self.status.capitalize()
         if self.transcript and self.transcript.calls:
             return list(self.transcript.calls.values())[-1]
-        return VERBS[int(self.since + (now - self.since) // VERB * 7) % len(VERBS)] + "..."
+        return VERBS[int(self.since + (now - self.since) // VERB * STRIDE) % len(VERBS)] + "..."
 
     def pages(self, now: float) -> list[str]:
         pages = [self.project, f"Up {duration(now - self.started)}"]
