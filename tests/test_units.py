@@ -141,6 +141,14 @@ class Music(unittest.TestCase):
         self.assertEqual(shown(), ("□ TR03  2:41 □□□", "song - band     "))
         app.update([music.Track("x", "Playing", 0, 3723, "song", "")])
         self.assertEqual(shown(), ("□    1:02:03 □□□", "song            "))
+        # The time and the track number do not overlap.
+        for number, position, expected in (
+            (32, 754, "□ TR32 12:34 □□□"), (32, 5245, "□ 32 1:27:25 □□□"),
+            (100, 754, "□ 100  12:34 □□□"), (100, 5245, "□    1:27:25 □□□"),
+            (32, 36000, "□   10:00:00 □□□"),
+        ):
+            app.update([music.Track("x", "Playing", number, position, "song", "")])
+            self.assertEqual(shown()[0], expected)
 
     def test_loop_wraps(self):
         frame = Frame()

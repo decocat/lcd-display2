@@ -178,12 +178,16 @@ class Music(App):
             return
         playing = track.status == "Playing"
         frame.icon(0, 0, icons.load("play" if playing else "pause"))
-        if track.number:
-            frame.text(0, 2, f"TR{track.number:02}")
         seconds = int(track.position + (now - self.polled if playing else 0))
         minutes, seconds = divmod(seconds, 60)
         hours, minutes = divmod(minutes, 60)
         clock = f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+        if track.number:
+            # From an hour on the time needs the room of "TR", or of it all.
+            for label in (f"TR{track.number:02}", f"{track.number:02}"):
+                if 2 + len(label) < 12 - len(clock):  # with a space between
+                    frame.text(0, 2, label)
+                    break
         if playing or now % 1 < 0.6:  # blinks while paused
             frame.text(0, 12 - len(clock), clock)
         frame.put(0, 13, self.spectrum.cells())
