@@ -257,19 +257,19 @@ class Claude(unittest.TestCase):
         self.now = 1500.0
         self.assertEqual(shown(), ("□□□Claude       ", "□□ not running  "))
         self.now = 1501.2  # the z's blink
-        self.assertEqual(shown(), ("□□ Claude       ", "□□ not running  "))
+        self.assertEqual(shown(), ("   Claude       ", "□□ not running  "))
         self.assertLessEqual(sum(slot is not None for slot in renderer.slots), 8)
         now = time.time()
         app.sessions = [claude.Session("a", "one", "idle", now),
                         claude.Session("b", "two", "busy", now)]
-        self.assertEqual(shown()[0], "□□ two          ")
+        self.assertEqual(shown()[0], " □ two          ")
         app.sessions.append(claude.Session("c", "three", "waiting", now))
-        self.assertEqual(shown()[0], "□□ three        ")
+        self.assertEqual(shown()[0], " ? three        ")
         self.assertEqual(app.sessions[2].message(now), "Needs you!")
         app.sessions[2].status = "paused"
         self.assertEqual(app.sessions[2].message(now), "Paused")
         del app.sessions[1:]
-        self.assertEqual(shown(), ("□□ one          ", "□□ Idle 0m00s   "))
+        self.assertEqual(shown(), ("   one          ", "□□ Idle 0m00s   "))
 
     def test_limits(self):
         window = lambda percent, resets: {"utilization": percent, "resets_at": resets}

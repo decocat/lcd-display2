@@ -334,11 +334,14 @@ class Claude(App):
             frame.put(0, col, cells)
             col += len(cells)
 
-        if session.status == "idle":
-            icon = asleep
-        else:
-            icon = f"claude{1 + int(now * 2) % 2}"
+        step = 1 + int(now * 2) % 2
+        icon = asleep if session.status == "idle" else f"claude{step}"
         frame.icon(0, 0, icons.load(icon + mark))
+        # Clawd fills the bottom row; above is room for what is going on.
+        if session.status == "busy":
+            frame.put(0, 1, [symbol(f"bulb{step}")])
+        elif session.status == "waiting":
+            frame.text(0, 1, "?")
 
         message = session.message(wall)
         if message != self.shown:
