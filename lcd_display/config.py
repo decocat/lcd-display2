@@ -38,7 +38,7 @@ DEFAULTS = {
         "enable": True,
         "seconds": 5,
         "finished_after": 30,  # seconds a task took to be worth announcing
-        "window": 1_000_000,  # tokens at which the app's context gauge is full
+        "window": 1_000_000,  # tokens the context can hold; Clawd sweats from 80%
     },
     "volume": {
         "enable": True,

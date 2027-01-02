@@ -14,7 +14,10 @@ Wemos D1 mini over USB serial.
   - `vu`: input level in dBFS and a bar with a peak line, or that the mic is muted
   - `music`: a car stereo with track, time, spectrum and scrolling title
   - `claude`: running Claude Code sessions, with activity, context
-    size, output tokens and plan limits
+    size, output tokens and plan limits. Clawd shows how it goes: a thought bubble
+    while thinking, a light bulb while using a tool, a heart when done, sweat when a
+    tool fails, the context fills up or the work takes over 10 minutes, and a grumpy
+    face when tools keep failing or you leave her waiting for a minute
   - `system`: use, temperature and memory of the CPU and an NVIDIA GPU
   - `clock`: big digits and the date
 - **Overlays** cover the app for a few seconds: volume and song changes, sustained high
@@ -35,7 +38,7 @@ new apps, overlays and icons never need a reflash.
 The `claude` app and overlay read Claude Code's local files: the session list and
 transcripts in `~/.claude`, and `~/.claude.json` for the cached plan limits. These
 files can contain private data, but only the project name, status, token counts,
-limits and current tool call are used. The login tokens in
+limits, current tool call and whether tool calls failed are used. The login tokens in
 `~/.claude/.credentials.json` are never read, and the program makes no network
 connections. Project names and tool descriptions do appear on the LCD.
 

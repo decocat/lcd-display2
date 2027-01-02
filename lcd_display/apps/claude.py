@@ -25,6 +25,10 @@ HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 STATE = (HOME if "CLAUDE_CONFIG_DIR" in os.environ else Path.home()) / ".claude.json"
 LIMITS = {"five_hour": "5h", "seven_day": "7d"}  # with the names of their icons
 HIGH = 80.0  # percent of a limit from which Clawd gets an exclamation mark
+HAPPY = 10.0  # seconds Clawd is happy after finishing
+IMPATIENT = 60.0  # seconds of waiting for the user until she is grumpy
+TIRING = 600.0  # seconds of work until she sweats
+FULL = 0.8  # how full the context is when she sweats
 STALE = 3600.0  # seconds after which cached limits are not worth showing
 TEXT = 3  # column where the text starts, after the icon
 PAGE = 3.0  # seconds per statistic
@@ -76,13 +80,6 @@ def symbol(name: str) -> Glyph:
     return icons.load(name)[0][0]
 
 
-def gauge(fraction: float) -> Glyph:
-    """The context icon, filled from its bottom line up."""
-    empty = symbol("context")
-    level = round(max(0.0, min(1.0, fraction)) * 6)
-    return bytes(0x1F if 6 - level <= row < 6 else line for row, line in enumerate(empty))
-
-
 def describe(name: str, arguments: dict) -> str:
     """A tool call in a few words."""
     if description := arguments.get("description"):
@@ -102,6 +99,7 @@ class Transcript:
     context: int = 0
     outputs: dict[str, int] = field(default_factory=dict)  # by message
     calls: dict[str, str] = field(default_factory=dict)  # tool calls in progress
+    failures: int = 0  # tool calls that failed in a row
 
     @property
     def output(self) -> int:
@@ -128,11 +126,13 @@ class Transcript:
         content = message.get("content")
         blocks = content if isinstance(content, list) else []
         if kind == "user":
-            results = [b["tool_use_id"] for b in blocks if b.get("type") == "tool_result"]
-            for call in results:
-                self.calls.pop(call, None)
+            results = [b for b in blocks if b.get("type") == "tool_result"]
+            for result in results:
+                self.calls.pop(result["tool_use_id"], None)
+                self.failures = self.failures + 1 if result.get("is_error") else 0
             if not results:  # a new prompt
                 self.calls.clear()
+                self.failures = 0
             return
         for block in blocks:
             if block.get("type") == "tool_use":
@@ -165,13 +165,27 @@ class Session:
             return list(self.transcript.calls.values())[-1]
         return VERBS[int(self.since + (now - self.since) // VERB * STRIDE) % len(VERBS)] + "..."
 
-    def pages(self, window: float) -> list[Page]:
-        """The statistics, given how many tokens the context can hold."""
+    def grumpy(self, now: float) -> bool:
+        """Whether the user takes long to answer, or tools keep failing."""
+        if self.status == "waiting":
+            return now - self.since >= IMPATIENT
+        return self.status == "busy" and bool(self.transcript and self.transcript.failures > 1)
+
+    def sweating(self, now: float, window: float) -> bool:
+        """Whether the work is hard: long, short of context, or a tool just failed."""
+        if self.status != "busy":
+            return False
+        if now - self.since >= TIRING:
+            return True
+        log = self.transcript
+        return bool(log and (log.failures or log.context >= FULL * window))
+
+    def pages(self) -> list[Page]:
+        """The statistics."""
         pages: list[Page] = [[self.project]]
         if self.transcript and self.transcript.outputs:
-            context = self.transcript.context
             pages.append([
-                gauge(context / window), f"{tokens(context)} ",
+                symbol("context"), f"{tokens(self.transcript.context)} ",
                 symbol("tokens"), tokens(self.transcript.output),
             ])
         return pages
@@ -302,7 +316,42 @@ class Claude(App):
             await asyncio.sleep(1)
 
     def pages(self, session: Session, now: float) -> list[Page]:
-        return session.pages(self.config["claude"]["window"]) + limit_pages(self.limits, now)
+        return session.pages() + limit_pages(self.limits, now)
+
+    def clawd(self, frame: Frame, pose: str, high: bool) -> None:
+        frame.icon(0, 0, icons.load(pose))
+        if high:
+            frame.put(0, 0, [symbol("high")])
+
+    def feel(
+        self, frame: Frame, session: Session, asleep: str, high: bool, now: float, wall: float
+    ) -> None:
+        """Clawd in the bottom row, with her mood around her.
+
+        With the page's two icons this is at most 8 glyphs, all the LCD can hold.
+        """
+        beat = int(now * 2)
+        step = 1 + beat % 2
+        if session.status == "idle":
+            happy = wall - session.since < HAPPY
+            self.clawd(frame, f"claude-happy{step}" if happy else asleep, high)
+            if happy:
+                frame.put(0, 1, [symbol("heart")])
+            return
+
+        grumpy = session.grumpy(wall)
+        self.clawd(frame, f"claude-grumpy{step}" if grumpy else f"claude{step}", high)
+        if session.status == "waiting":
+            frame.text(0, 1, "?")
+        elif session.status == "busy":
+            if session.transcript and session.transcript.calls:
+                frame.put(0, 1, [symbol(f"bulb{step}")])
+            elif not grumpy:  # the anger mark needs the space
+                frame.icon(0, 1, icons.load(f"thought{1 + beat % 3}"))
+        if grumpy:
+            frame.put(0, 2, [symbol("anger")])
+        if session.sweating(wall, self.config["claude"]["window"]):
+            frame.put(1, 2, [symbol(f"sweat{step}")])
 
     def draw(self, frame: Frame) -> None:
         now, wall = time.monotonic(), time.time()
@@ -311,10 +360,12 @@ class Claude(App):
         first = min((order.get(s.status, 0) for s in self.sessions), default=0)
         group = [s for s in self.sessions if order.get(s.status, 0) == first]
         high = any(x.current(wall) and x.percent >= HIGH for x in self.limits)
-        mark = "-high" if high else ""
-        asleep = "claude-zzz" if now % 1.5 < 1 else "claude-idle"
+        if now % 1.5 < 1:  # the z's make room for the exclamation mark
+            asleep = "claude-zzz-high" if high else "claude-zzz"
+        else:
+            asleep = "claude-idle"
         if not group:
-            frame.icon(0, 0, icons.load(asleep + mark))
+            self.clawd(frame, asleep, high)
             frame.text(0, TEXT, "Claude")
             frame.text(1, TEXT, "not running")
             return
@@ -334,14 +385,7 @@ class Claude(App):
             frame.put(0, col, cells)
             col += len(cells)
 
-        step = 1 + int(now * 2) % 2
-        icon = asleep if session.status == "idle" else f"claude{step}"
-        frame.icon(0, 0, icons.load(icon + mark))
-        # Clawd fills the bottom row; above is room for what is going on.
-        if session.status == "busy":
-            frame.put(0, 1, [symbol(f"bulb{step}")])
-        elif session.status == "waiting":
-            frame.text(0, 1, "?")
+        self.feel(frame, session, asleep, high, now, wall)
 
         message = session.message(wall)
         if message != self.shown:

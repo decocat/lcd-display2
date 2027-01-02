@@ -220,8 +220,8 @@ class Claude(unittest.TestCase):
         watcher = claude.Watcher(self.home)
         [s] = watcher.scan()
         self.assertEqual(s.message(time.time()), "Run the tests")
-        self.assertEqual(s.pages(1000), [["proj"], [
-            claude.gauge(1), "1.0k ", claude.symbol("tokens"), "50"]])
+        self.assertEqual(s.pages(), [["proj"], [
+            claude.symbol("context"), "1.0k ", claude.symbol("tokens"), "50"]])
         result = {"type": "tool_result", "tool_use_id": "t1"}
         self.add("user", end="", content=[result])  # half-written line
         self.assertTrue(watcher.scan()[0].transcript.calls)
@@ -262,14 +262,16 @@ class Claude(unittest.TestCase):
         now = time.time()
         app.sessions = [claude.Session("a", "one", "idle", now),
                         claude.Session("b", "two", "busy", now)]
-        self.assertEqual(shown()[0], " □ two          ")
+        self.assertEqual(shown()[0], " □□two          ")
         app.sessions.append(claude.Session("c", "three", "waiting", now))
         self.assertEqual(shown()[0], " ? three        ")
         self.assertEqual(app.sessions[2].message(now), "Needs you!")
         app.sessions[2].status = "paused"
         self.assertEqual(app.sessions[2].message(now), "Paused")
         del app.sessions[1:]
-        self.assertEqual(shown(), ("   one          ", "□□ Idle 0m00s   "))
+        self.assertEqual(shown(), (" □ one          ", "□□ Idle 0m00s   "))  # happy
+        app.sessions[0].since -= claude.HAPPY
+        self.assertEqual(shown(), ("   one          ", "□□ Idle 0m10s   "))
 
     def test_limits(self):
         window = lambda percent, resets: {"utilization": percent, "resets_at": resets}
@@ -297,35 +299,53 @@ class Claude(unittest.TestCase):
         high = [claude.Limit(name, 100, 1e10, 1e10 - 86399) for name in ("5h", "7d")]
         app = claude.Claude(config.DEFAULTS)
         lcd, renderer = FakeLcd(), Renderer()
-        for status in ("busy", "idle"):
-            session = claude.Session("a", "proj", status, 0, log)
+        moods = [(status, failures, calls) for status in ("busy", "waiting", "idle")
+                 for failures in range(3) for calls in ({}, {"t": "Read"})]
+        for status, log.failures, log.calls in moods:
             for app.limits, wall in ((limits, 1e10 - 1), (high, 1e10 - 86399)):
-                app.sessions = [session]
-                pages = app.pages(session, wall)
-                self.assertEqual(len(pages), 4)
-                for page in pages:
-                    width = sum(len(p) if isinstance(p, str) else 1 for p in page)
-                    self.assertLessEqual(width, 13)
-                # Both frames of the icon, on every page.
-                for step in range(4 * len(pages)):
-                    app.page, now = step // 4, 1000 + step * 0.5
-                    app.page_at = now
-                    frame = Frame()
-                    with (mock.patch("time.monotonic", return_value=now),
-                          mock.patch("time.time", return_value=wall)):
-                        app.draw(frame)
-                    lcd.feed(renderer.render(frame.cells))
-                    self.assertEqual(lcd.cells(), frame.cells)  # no '?' for a glyph
-                    marked = frame.cells[0] in [
-                        icons.load(f"{name}-high")[0][0]
-                        for name in ("claude1", "claude2", "claude-idle", "claude-zzz")]
-                    self.assertEqual(marked, app.limits is high)
+                for since in (wall, 0):  # just now, and long ago
+                    session = claude.Session("a", "proj", status, since, log)
+                    app.sessions = [session]
+                    pages = app.pages(session, wall)
+                    self.assertEqual(len(pages), 4)
+                    for page in pages:
+                        width = sum(len(p) if isinstance(p, str) else 1 for p in page)
+                        self.assertLessEqual(width, 13)
+                    # All frames of the icons, on every page.
+                    for step in range(6 * len(pages)):
+                        app.page, now = step // 6, 1000 + step * 0.5
+                        app.page_at = now
+                        frame = Frame()
+                        with (mock.patch("time.monotonic", return_value=now),
+                              mock.patch("time.time", return_value=wall)):
+                            app.draw(frame)
+                        lcd.feed(renderer.render(frame.cells))
+                        self.assertEqual(lcd.cells(), frame.cells)  # no '?' for a glyph
+                        marked = frame.cells[0] == claude.symbol("high")
+                        self.assertEqual(marked, app.limits is high)
 
-    def test_gauge(self):
-        filled = lambda fraction: sum(row == 0x1F for row in claude.gauge(fraction)) - 1
-        self.assertEqual([filled(f / 6) for f in range(7)], list(range(7)))
-        self.assertEqual((filled(-1), filled(5)), (0, 6))
-        self.assertEqual(claude.gauge(0), claude.symbol("context"))
+    def test_moods(self):
+        log = claude.Transcript(Path())
+        result = lambda failed: log.feed({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "t", "is_error": failed}]}})
+        session = claude.Session("a", "proj", "busy", 0, log)
+        mood = lambda now=0: (session.sweating(now, 1000), session.grumpy(now))
+        self.assertEqual(mood(), (False, False))
+        result(True)
+        self.assertEqual(mood(), (True, False))
+        result(True)
+        self.assertEqual(mood(), (True, True))
+        result(False)
+        self.assertEqual(mood(), (False, False))
+        result(True)
+        log.feed({"type": "user", "message": {"content": "try again"}})
+        self.assertEqual(mood(), (False, False))
+        self.assertEqual(mood(claude.TIRING), (True, False))
+        log.context = 800
+        self.assertEqual(mood(), (True, False))
+        session.status = "waiting"
+        self.assertEqual(mood(claude.IMPATIENT - 1), (False, False))
+        self.assertEqual(mood(claude.IMPATIENT), (False, True))
 
     def test_overlay(self):
         tracker = ClaudeTracker(30)

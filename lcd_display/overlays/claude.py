@@ -36,5 +36,6 @@ async def run(config: dict, show: Show) -> None:
     tracker = Tracker(config["finished_after"])
     while True:
         for lines in tracker.feed(watcher.scan(transcripts=False)):
-            show(Overlay(f"claude {lines[0]}", "claude1", lines, config["seconds"], priority=1))
+            icon = "claude-happy1" if lines[1].startswith("Done") else "claude1"
+            show(Overlay(f"claude {lines[0]}", icon, lines, config["seconds"], priority=1))
         await asyncio.sleep(1)
